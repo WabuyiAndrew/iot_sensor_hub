@@ -31,7 +31,7 @@ import {
 import { Link, useOutletContext } from "react-router-dom"
 import { toast } from "react-hot-toast"
 
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5050"
+const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000"
 
 const deviceTypeMap = {
   "Air Quality": "air_quality",
@@ -127,7 +127,7 @@ function DevicePage() {
   const [isDeleting, setIsDeleting] = useState(false)
 
   const [searchTerm, setSearchTerm] = useState("")
-  const [viewMode, setViewMode] = useState("grid")
+  const [viewMode, setViewMode] = useState("list")
   const [sortBy, setSortBy] = useState("name")
   const [sortOrder, setSortOrder] = useState("asc")
   const [filterType, setFilterType] = useState("all")
@@ -571,7 +571,7 @@ function DevicePage() {
   }
 
   return (
-    <div className="p-3 sm:p-6 bg-gradient-to-br from-slate-50/50 via-blue-50/30 to-indigo-50/50 dark:from-gray-900 dark:via-slate-900/50 dark:to-indigo-950/30 backdrop-blur-xl rounded-2xl shadow-xl min-h-[calc(100vh-120px)]">
+    <div className="ops-device-page p-3 sm:p-6 bg-gradient-to-br from-slate-50/50 via-blue-50/30 to-indigo-50/50 dark:from-gray-900 dark:via-slate-900/50 dark:to-indigo-950/30 backdrop-blur-xl rounded-2xl shadow-xl min-h-[calc(100vh-120px)]">
       {/* Enhanced Header */}
       <div className="mb-6 sm:mb-8">
         <div className="flex items-center mb-4 sm:mb-6">

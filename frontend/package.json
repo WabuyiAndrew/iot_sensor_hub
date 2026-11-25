@@ -88,15 +88,15 @@
 
   "scripts": {
 
-    "start": "cross-env PORT=3002 react-scripts start",
+    "start": "cross-env PORT=3002 NODE_OPTIONS=--no-deprecation DISABLE_ESLINT_PLUGIN=true GENERATE_SOURCEMAP=false FAST_REFRESH=true react-scripts start",
 
     "predeploy": "npm run build",
 
     "deploy": "gh-pages -d build",
 
-    "build": "react-scripts build && cp build/index.html build/404.html",
+    "build": "cross-env NODE_OPTIONS=--no-deprecation react-scripts build && node -e \"require('fs').copyFileSync('build/index.html', 'build/404.html')\"",
 
-    "test": "react-scripts test",
+    "test": "cross-env NODE_OPTIONS=--no-deprecation react-scripts test",
 
     "eject": "react-scripts eject"
 
@@ -110,7 +110,17 @@
 
       "react-app/jest"
 
-    ]
+    ],
+
+    "rules": {
+
+      "no-unused-vars": "off",
+
+      "react-hooks/exhaustive-deps": "off",
+
+      "jsx-a11y/anchor-is-valid": "off"
+
+    }
 
   },
 

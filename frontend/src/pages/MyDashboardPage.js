@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { useCookies } from 'react-cookie';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   UserCircle,
   HardDrive,
@@ -32,13 +32,14 @@ import {
 import { toast } from 'react-hot-toast';
 
 function MyDashboardPage() {
+  const navigate = useNavigate();
   const [cookies] = useCookies(['token']);
   const [userInfo, setUserInfo] = useState(null);
   const [myDevices, setMyDevices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  const baseurl = process.env.REACT_APP_BASE_URL || 'http://localhost:5050';
+  const baseurl = process.env.REACT_APP_BASE_URL || 'http://localhost:5000';
 
   const dataRef = useRef({
     devices: [],
@@ -108,7 +109,7 @@ function MyDashboardPage() {
 
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
 
-    const wsUrl = process.env.REACT_APP_WEBSOCKET_URL || 'ws://localhost:5050';
+    const wsUrl = process.env.REACT_APP_WEBSOCKET_URL || 'ws://localhost:5000';
     console.log('Connecting to WebSocket:', wsUrl);
 
     try {
@@ -242,8 +243,8 @@ function MyDashboardPage() {
     const activeDevices = devices.filter((device) => device.isActive || device.status === 'active').length;
     const maintenanceDevices = devices.filter((device) => device.status === 'maintenance').length;
     const lowBatteryDevices = devices.filter((device) => {
-      const batteryLevel = device.batteryLevel || device.battery;
-      return batteryLevel && batteryLevel < 20;
+      const batteryLevel = Number(device.batteryLevel ?? device.battery);
+      return Number.isFinite(batteryLevel) && batteryLevel < 20;
     }).length;
 
     const stats = {
@@ -614,651 +615,46 @@ function MyDashboardPage() {
     );
   }
 
+  const onlineRate = deviceStats.total ? Math.round((deviceStats.active / deviceStats.total) * 100) : 0;
+  const displayName = userInfo.fullName || userInfo.name || userInfo.username || 'there';
+  const formatSeen = (value) => {
+    if (!value) return 'No recent signal';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'No recent signal';
+    const elapsed = Math.max(0, Date.now() - date.getTime());
+    if (elapsed < 60000) return 'Just now';
+    if (elapsed < 3600000) return `${Math.floor(elapsed / 60000)} min ago`;
+    if (elapsed < 86400000) return `${Math.floor(elapsed / 3600000)} hr ago`;
+    return date.toLocaleDateString();
+  };
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50/80 via-blue-50/60 to-indigo-50/80 dark:from-gray-900/80 dark:via-slate-900/60 dark:to-indigo-950/80">
-      <div className="container mx-auto px-3 sm:px-4 lg:px-6 xl:px-8 py-4 sm:py-6 lg:py-8 max-w-7xl">
-        {/* Header Section - Enhanced Mobile Layout */}
-        <header className="mb-6 sm:mb-8">
-          <div className="flex flex-col space-y-4 lg:space-y-0 lg:flex-row justify-between items-start lg:items-center bg-white/70 dark:bg-gray-900/70 backdrop-blur-xl rounded-xl sm:rounded-2xl shadow-xl border border-white/20 dark:border-gray-700/50 p-4 sm:p-6">
-            <div className="flex items-center space-x-3 sm:space-x-4 min-w-0 flex-1">
-              <div className="bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl sm:rounded-2xl p-2 sm:p-3">
-                <Zap className="text-white" size={24} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h1 className="text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-bold bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 bg-clip-text text-transparent">
-                  My Dashboard
-                </h1>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-4 mt-2">
-                  <div className="flex items-center space-x-1 sm:space-x-2">
-                    {wsConnected && <CheckCircle className="w-3 h-3 sm:w-4 sm:h-4 text-green-500" />}
-                    {!wsConnected && <AlertTriangle className="w-3 h-3 sm:w-4 sm:h-4 text-yellow-500" />}
-                    <span className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 font-medium">{connectionStatus}</span>
-                  </div>
-                  <div className="flex items-center space-x-1 sm:space-x-2 text-xs sm:text-sm text-gray-500 dark:text-gray-400">
-                    <Clock size={12} className="sm:w-4 sm:h-4" />
-                    <span className="hidden sm:inline">Updated {lastUpdated.toLocaleTimeString()}</span>
-                    <span className="sm:hidden">{lastUpdated.toLocaleTimeString()}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center space-x-2 sm:space-x-3 w-full lg:w-auto justify-end">
-              <button
-                onClick={handleRefresh}
-                disabled={refreshing}
-                className={`flex items-center px-3 sm:px-4 py-2 sm:py-2.5 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 rounded-lg sm:rounded-xl text-gray-700 dark:text-gray-300 hover:bg-white/90 dark:hover:bg-gray-800/90 transition-all duration-300 shadow-lg hover:shadow-xl font-medium text-xs sm:text-sm ${refreshing ? 'opacity-50 cursor-not-allowed' : ''}`}
-              >
-                <RefreshCw size={14} className={`mr-1 sm:mr-2 ${refreshing ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">{refreshing ? 'Refreshing...' : 'Refresh'}</span>
-                <span className="sm:hidden">â†»</span>
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* User Profile Section - Enhanced Mobile Layout */}
-        <section className="mb-6 sm:mb-8">
-          <div className="bg-white/70 dark:bg-gray-900/70 backdrop-blur-xl rounded-xl sm:rounded-2xl shadow-xl border border-white/20 dark:border-gray-700/50 overflow-hidden">
-            <div className="p-4 sm:p-6 lg:p-8">
-              <div className="flex flex-col space-y-4 lg:space-y-0 lg:flex-row lg:items-center justify-between">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center space-y-4 sm:space-y-0 sm:space-x-4 lg:space-x-6">
-                  <div className="relative mx-auto sm:mx-0">
-                    <div className="bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl sm:rounded-2xl p-1">
-                      <div className="bg-white dark:bg-gray-900 rounded-lg sm:rounded-2xl p-3 sm:p-4">
-                        <UserCircle size={48} className="sm:w-16 sm:h-16 text-blue-600 dark:text-blue-400" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 text-center sm:text-left min-w-0 flex-1">
-                    <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white truncate">
-                      {userInfo.fullName || userInfo.username || 'User'}
-                    </h2>
-                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-4 text-xs sm:text-sm text-gray-600 dark:text-gray-400">
-                      <span className="bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 px-2 sm:px-3 py-1 rounded-full font-medium capitalize">
-                        {userInfo.role || 'user'}
-                      </span>
-                      {(userInfo.joinDate || userInfo.createdAt) && (
-                        <span className="hidden sm:inline">
-                          Member since {new Date(userInfo.joinDate || userInfo.createdAt).toLocaleDateString()}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <Link
-                  to="/editprofile"
-                  className="inline-flex items-center justify-center px-4 sm:px-6 py-2 sm:py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg sm:rounded-xl hover:from-blue-700 hover:to-purple-700 transition-all duration-300 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105 text-sm sm:text-base w-full sm:w-auto"
-                >
-                  <Edit size={16} className="mr-2" />
-                  Edit Profile
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mt-6 sm:mt-8">
-                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-lg sm:rounded-xl p-3 sm:p-4 border border-blue-200/50 dark:border-blue-700/50">
-                  <div className="flex items-center space-x-2 sm:space-x-3">
-                    <Mail className="text-blue-600 dark:text-blue-400 flex-shrink-0" size={16} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400">Email</p>
-                      <p className="text-sm sm:text-base text-gray-900 dark:text-white font-semibold truncate">
-                        {userInfo.emailid || userInfo.email || 'N/A'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 rounded-lg sm:rounded-xl p-3 sm:p-4 border border-green-200/50 dark:border-green-700/50">
-                  <div className="flex items-center space-x-2 sm:space-x-3">
-                    <Phone className="text-green-600 dark:text-green-400 flex-shrink-0" size={16} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400">Phone</p>
-                      <p className="text-sm sm:text-base text-gray-900 dark:text-white font-semibold truncate">
-                        {userInfo.phone || 'N/A'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 rounded-lg sm:rounded-xl p-3 sm:p-4 border border-purple-200/50 dark:border-purple-700/50 sm:col-span-2 lg:col-span-1">
-                  <div className="flex items-center space-x-2 sm:space-x-3">
-                    <MapPin className="text-purple-600 dark:text-purple-400 flex-shrink-0" size={16} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400">Location</p>
-                      <p className="text-sm sm:text-base text-gray-900 dark:text-white font-semibold truncate">
-                        {userInfo.location || userInfo.address || 'N/A'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Device Statistics - Enhanced Mobile Grid */}
-        <section className="mb-6 sm:mb-8">
-          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
-            <TrendingUp size={20} className="sm:w-7 sm:h-7 text-blue-600 dark:text-blue-400" />
-            <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-gray-900 dark:text-white">Device Overview</h2>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-6">
-            {/* Total Devices */}
-            <div className="bg-gradient-to-br from-blue-500/10 to-cyan-500/10 dark:from-blue-500/20 dark:to-cyan-500/20 backdrop-blur-xl rounded-lg sm:rounded-2xl shadow-xl border border-blue-200/50 dark:border-blue-700/30 p-3 sm:p-4 lg:p-6 hover:shadow-2xl transition-all duration-300 group">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4">
-                <div className="space-y-1 text-center sm:text-left">
-                  <p className="text-xs sm:text-sm font-medium text-blue-600 dark:text-blue-400 uppercase tracking-wide">Total</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white group-hover:scale-110 transition-transform duration-300">
-                    {deviceStats.total}
-                  </p>
-                </div>
-                <div className="bg-gradient-to-br from-blue-500 to-cyan-500 rounded-lg sm:rounded-xl p-2 sm:p-3 group-hover:rotate-12 transition-transform duration-300 mx-auto sm:mx-0">
-                  <HardDrive className="text-white" size={16} />
-                </div>
-              </div>
-              <div className="h-1.5 sm:h-2 bg-gray-200/50 dark:bg-gray-700/50 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-blue-500 to-cyan-500 rounded-full"
-                  style={{ width: '100%' }}
-                ></div>
-              </div>
-            </div>
-
-            {/* Active Devices */}
-            <div className="bg-gradient-to-br from-green-500/10 to-emerald-500/10 dark:from-green-500/20 dark:to-emerald-500/20 backdrop-blur-xl rounded-lg sm:rounded-2xl shadow-xl border border-green-200/50 dark:border-green-700/30 p-3 sm:p-4 lg:p-6 hover:shadow-2xl transition-all duration-300 group">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4">
-                <div className="space-y-1 text-center sm:text-left">
-                  <p className="text-xs sm:text-sm font-medium text-green-600 dark:text-green-400 uppercase tracking-wide">
-                    Active
-                  </p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white group-hover:scale-110 transition-transform duration-300">
-                    {deviceStats.active}
-                  </p>
-                </div>
-                <div className="bg-gradient-to-br from-green-500 to-emerald-500 rounded-lg sm:rounded-xl p-2 sm:p-3 group-hover:rotate-12 transition-transform duration-300 mx-auto sm:mx-0">
-                  <CheckCircle className="text-white" size={16} />
-                </div>
-              </div>
-              <div className="h-1.5 sm:h-2 bg-gray-200/50 dark:bg-gray-700/50 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-green-500 to-emerald-500 rounded-full"
-                  style={{ width: `${deviceStats.total > 0 ? (deviceStats.active / deviceStats.total) * 100 : 0}%` }}
-                ></div>
-              </div>
-            </div>
-
-            {/* Inactive Devices */}
-            <div className="bg-gradient-to-br from-red-500/10 to-pink-500/10 dark:from-red-500/20 dark:to-pink-500/20 backdrop-blur-xl rounded-lg sm:rounded-2xl shadow-xl border border-red-200/50 dark:border-red-700/30 p-3 sm:p-4 lg:p-6 hover:shadow-2xl transition-all duration-300 group">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4">
-                <div className="space-y-1 text-center sm:text-left">
-                  <p className="text-xs sm:text-sm font-medium text-red-600 dark:text-red-400 uppercase tracking-wide">Inactive</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white group-hover:scale-110 transition-transform duration-300">
-                    {deviceStats.inactive}
-                  </p>
-                </div>
-                <div className="bg-gradient-to-br from-red-500 to-pink-500 rounded-lg sm:rounded-xl p-2 sm:p-3 group-hover:rotate-12 transition-transform duration-300 mx-auto sm:mx-0">
-                  <XCircle className="text-white" size={16} />
-                </div>
-              </div>
-              <div className="h-1.5 sm:h-2 bg-gray-200/50 dark:bg-gray-700/50 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-red-500 to-pink-500 rounded-full"
-                  style={{ width: `${deviceStats.total > 0 ? (deviceStats.inactive / deviceStats.total) * 100 : 0}%` }}
-                ></div>
-              </div>
-            </div>
-
-            {/* Maintenance Devices */}
-            <div className="bg-gradient-to-br from-yellow-500/10 to-orange-500/10 dark:from-yellow-500/20 dark:to-orange-500/20 backdrop-blur-xl rounded-lg sm:rounded-2xl shadow-xl border border-yellow-200/50 dark:border-yellow-700/30 p-3 sm:p-4 lg:p-6 hover:shadow-2xl transition-all duration-300 group">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4">
-                <div className="space-y-1 text-center sm:text-left">
-                  <p className="text-xs sm:text-sm font-medium text-yellow-600 dark:text-yellow-400 uppercase tracking-wide">
-                    Maintenance
-                  </p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white group-hover:scale-110 transition-transform duration-300">
-                    {deviceStats.maintenance}
-                  </p>
-                </div>
-                <div className="bg-gradient-to-br from-yellow-500 to-orange-500 rounded-lg sm:rounded-xl p-2 sm:p-3 group-hover:rotate-12 transition-transform duration-300 mx-auto sm:mx-0">
-                  <Settings className="text-white" size={16} />
-                </div>
-              </div>
-              <div className="h-1.5 sm:h-2 bg-gray-200/50 dark:bg-gray-700/50 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-yellow-500 to-orange-500 rounded-full"
-                  style={{
-                    width: `${deviceStats.total > 0 ? (deviceStats.maintenance / deviceStats.total) * 100 : 0}%`,
-                  }}
-                ></div>
-              </div>
-            </div>
-
-            {/* Low Battery Devices */}
-            <div className="bg-gradient-to-br from-orange-500/10 to-red-500/10 dark:from-orange-500/20 dark:to-red-500/20 backdrop-blur-xl rounded-lg sm:rounded-2xl shadow-xl border border-orange-200/50 dark:border-orange-700/30 p-3 sm:p-4 lg:p-6 hover:shadow-2xl transition-all duration-300 group">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4">
-                <div className="space-y-1 text-center sm:text-left">
-                  <p className="text-xs sm:text-sm font-medium text-orange-600 dark:text-orange-400 uppercase tracking-wide">
-                    Low Battery
-                  </p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white group-hover:scale-110 transition-transform duration-300">
-                    {deviceStats.lowBattery}
-                  </p>
-                </div>
-                <div className="bg-gradient-to-br from-orange-500 to-red-500 rounded-lg sm:rounded-xl p-2 sm:p-3 group-hover:rotate-12 transition-transform duration-300 mx-auto sm:mx-0">
-                  <Battery className="text-white" size={16} />
-                </div>
-              </div>
-              <div className="h-1.5 sm:h-2 bg-gray-200/50 dark:bg-gray-700/50 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-orange-500 to-red-500 rounded-full"
-                  style={{
-                    width: `${deviceStats.total > 0 ? (deviceStats.lowBattery / deviceStats.total) * 100 : 0}%`,
-                  }}
-                ></div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Recent Alerts - Enhanced Mobile Layout */}
-        {recentAlerts.length > 0 && (
-          <section className="mb-6 sm:mb-8">
-            <div className="bg-white/70 dark:bg-gray-900/70 backdrop-blur-xl rounded-xl sm:rounded-2xl shadow-xl border border-white/20 dark:border-gray-700/50 overflow-hidden">
-              <div className="p-4 sm:p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 sm:mb-6">
-                  <div className="flex items-center space-x-2 sm:space-x-3 mb-2 sm:mb-0">
-                    <Activity size={20} className="sm:w-7 sm:h-7 text-yellow-500" />
-                    <h3 className="text-lg sm:text-xl lg:text-2xl font-bold text-gray-900 dark:text-white">Recent Alerts</h3>
-                  </div>
-                  <Link
-                    to="/alerts"
-                    className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold transition-colors text-sm sm:text-base"
-                  >
-                    View All â†’
-                  </Link>
-                </div>
-
-                <div className="space-y-2 sm:space-y-3">
-                  {recentAlerts.slice(0, 3).map((alert) => (
-                    <div
-                      key={alert._id}
-                      className={`p-3 sm:p-4 rounded-lg sm:rounded-xl border-l-4 transition-all duration-300 hover:shadow-md ${alert.severity === 'critical'
-                        ? 'bg-red-50/80 dark:bg-red-900/20 border-red-500 hover:bg-red-50 dark:hover:bg-red-900/30'
-                        : alert.severity === 'warning'
-                          ? 'bg-yellow-50/80 dark:bg-yellow-900/20 border-yellow-500 hover:bg-yellow-50 dark:hover:bg-yellow-900/30'
-                          : 'bg-blue-50/80 dark:bg-blue-900/20 border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30'
-                        }`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between">
-                        <div className="flex-1 mb-2 sm:mb-0">
-                          <p className="font-semibold text-gray-900 dark:text-white text-sm sm:text-base">{alert.message}</p>
-                          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            {new Date(alert.timestamp).toLocaleString()}
-                          </p>
-                        </div>
-                        {alert.deviceId && (
-                          <Link
-                            to={`/devices/${alert.deviceId}`}
-                            className="ml-0 sm:ml-4 mt-2 sm:mt-0 px-3 py-1.5 bg-blue-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors inline-block text-center sm:text-left"
-                          >
-                            View Device
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* Device Center - Enhanced Mobile Layout */}
-        <section>
-          <div className="bg-white/70 dark:bg-gray-900/70 backdrop-blur-xl rounded-xl sm:rounded-2xl shadow-xl border border-white/20 dark:border-gray-700/50 overflow-hidden">
-            <div className="p-4 sm:p-6">
-              {/* Header */}
-              <div className="flex flex-col space-y-4 lg:space-y-0 lg:flex-row justify-between items-start lg:items-center mb-6 sm:mb-8">
-                <div className="flex items-center space-x-2 sm:space-x-3">
-                  <HardDrive size={20} className="sm:w-7 sm:h-7 text-blue-600 dark:text-blue-400" />
-                  <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-gray-900 dark:text-white">Device Center</h2>
-                </div>
-
-                <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 sm:gap-3 w-full lg:w-auto">
-                  {/* Search */}
-                  <div className="relative flex-1 sm:flex-initial">
-                    <Search size={14} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                    <input
-                      type="text"
-                      placeholder="Search devices..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-8 sm:pl-10 pr-3 sm:pr-4 py-2 sm:py-2.5 bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 rounded-lg sm:rounded-xl text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-300 w-full sm:min-w-[200px] text-sm sm:text-base"
-                    />
-                  </div>
-
-                  {/* Filter and Sort Row */}
-                  <div className="flex gap-2 sm:gap-3">
-                    {/* Filter */}
-                    <select
-                      value={filterStatus}
-                      onChange={(e) => setFilterStatus(e.target.value)}
-                      className="px-2 sm:px-4 py-2 sm:py-2.5 bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 rounded-lg sm:rounded-xl text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-300 text-xs sm:text-sm flex-1 sm:flex-initial"
-                    >
-                      <option value="all">All Status</option>
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                      <option value="maintenance">Maintenance</option>
-                      <option value="low-battery">Low Battery</option>
-                    </select>
-
-                    {/* Sort */}
-                    <select
-                      value={`${sortBy}-${sortOrder}`}
-                      onChange={(e) => {
-                        const [field, order] = e.target.value.split('-');
-                        setSortBy(field);
-                        setSortOrder(order);
-                      }}
-                      className="px-2 sm:px-4 py-2 sm:py-2.5 bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 rounded-lg sm:rounded-xl text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-300 text-xs sm:text-sm flex-1 sm:flex-initial"
-                    >
-                      <option value="name-asc">Name A-Z</option>
-                      <option value="name-desc">Name Z-A</option>
-                      <option value="type-asc">Type A-Z</option>
-                      <option value="type-desc">Type Z-A</option>
-                      <option value="status-asc">Status A-Z</option>
-                      <option value="status-desc">Status Z-A</option>
-                      <option value="battery-desc">Battery High-Low</option>
-                      <option value="battery-asc">Battery Low-High</option>
-                    </select>
-
-                    {/* Export */}
-                    <button
-                      onClick={exportDevices}
-                      className="flex items-center justify-center px-3 sm:px-4 py-2 sm:py-2.5 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg sm:rounded-xl hover:from-blue-700 hover:to-purple-700 transition-all duration-300 font-semibold shadow-lg hover:shadow-xl text-xs sm:text-sm"
-                    >
-                      <Download size={14} className="mr-1 sm:mr-2" />
-                      <span className="hidden sm:inline">Export</span>
-                      <span className="sm:hidden">â†“</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Device List */}
-              {filteredDevices.length === 0 ? (
-                <div className="text-center py-12 sm:py-16">
-                  <HardDrive size={48} className="sm:w-16 sm:h-16 mx-auto mb-4 sm:mb-6 text-gray-300 dark:text-gray-600" />
-                  <h3 className="text-lg sm:text-xl font-semibold text-gray-600 dark:text-gray-400 mb-2 sm:mb-3">
-                    {searchTerm || filterStatus !== 'all' ? 'No devices match your filters' : 'No devices assigned'}
-                  </h3>
-                  <p className="text-sm sm:text-base text-gray-500 dark:text-gray-500 mb-4 sm:mb-6">
-                    {searchTerm || filterStatus !== 'all'
-                      ? 'Try adjusting your search or filter criteria'
-                      : 'You don\'t have any devices assigned yet'}
-                  </p>
-                  {(searchTerm || filterStatus !== 'all') && (
-                    <button
-                      onClick={() => {
-                        setSearchTerm('');
-                        setFilterStatus('all');
-                      }}
-                      className="px-4 sm:px-6 py-2 sm:py-3 bg-blue-600 text-white rounded-lg sm:rounded-xl hover:bg-blue-700 transition-colors font-semibold text-sm sm:text-base"
-                    >
-                      Clear Filters
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <>
-                  {/* Mobile Card View (< sm screens) */}
-                  <div className="block sm:hidden space-y-3">
-                    {filteredDevices.map((device) => (
-                      <div
-                        key={device._id}
-                        className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 rounded-xl p-4 hover:bg-white/80 dark:hover:bg-gray-800/80 transition-all duration-200"
-                      >
-                        <div className="flex items-start justify-between mb-3">
-                          <div className="flex items-center space-x-3 min-w-0 flex-1">
-                            <div
-                              className={`w-3 h-3 rounded-full flex-shrink-0 ${device.isActive ? 'bg-green-500' : device.status === 'maintenance' ? 'bg-yellow-500' : 'bg-red-500'
-                                }`}
-                            ></div>
-                            <div className="min-w-0 flex-1">
-                              <div className="font-semibold text-gray-900 dark:text-white truncate">{device.name}</div>
-                              <div className="text-xs text-gray-500 dark:text-gray-400">
-                                ID: {device._id.slice(-6)}
-                              </div>
-                            </div>
-                          </div>
-                          <span
-                            className={`px-2 py-1 text-xs font-medium rounded-full flex-shrink-0 ${device.isActive
-                              ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300'
-                              : device.status === 'maintenance'
-                                ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400'
-                                : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300'
-                              }`}
-                          >
-                            {device.isActive ? 'Active' : device.status === 'maintenance' ? 'Maintenance' : 'Inactive'}
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3 text-xs text-gray-600 dark:text-gray-400 mb-3">
-                          <div>
-                            <span className="font-medium">Type:</span> {device.type || 'N/A'}
-                          </div>
-                          <div>
-                            <span className="font-medium">Location:</span> {device.location || 'N/A'}
-                          </div>
-                          <div className="flex items-center space-x-1">
-                            <Battery
-                              size={12}
-                              className={
-                                device.batteryLevel > 50
-                                  ? 'text-green-500'
-                                  : device.batteryLevel > 20
-                                    ? 'text-yellow-500'
-                                    : 'text-red-500'
-                              }
-                            />
-                            <span>{device.batteryLevel ? `${device.batteryLevel}%` : 'N/A'}</span>
-                          </div>
-                          <div className="flex items-center space-x-1">
-                            {device.signalStrength > 0 ? (
-                              <Wifi size={12} className="text-green-500" />
-                            ) : (
-                              <WifiOff size={12} className="text-gray-400" />
-                            )}
-                            <span>{device.signalStrength ? `${device.signalStrength}%` : 'N/A'}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="text-xs text-gray-500 dark:text-gray-400">
-                            Last seen: {device.lastActive
-                              ? new Date(device.lastActive).toLocaleDateString()
-                              : 'N/A'}
-                          </div>
-                          <Link
-                            to={`/devices/${device._id}`}
-                            className="inline-flex items-center px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition-colors"
-                          >
-                            <Eye size={12} className="mr-1" />
-                            View
-                          </Link>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Desktop Table View (>= sm screens) */}
-                  <div className="hidden sm:block overflow-x-auto rounded-xl border border-gray-200/50 dark:border-gray-700/50">
-                    <table className="min-w-full text-sm">
-                      <thead>
-                        <tr className="bg-gray-50/80 dark:bg-gray-800/80 border-b border-gray-200/50 dark:border-gray-700/50">
-                          <th className="px-4 sm:px-6 py-3 sm:py-4 text-left text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                            Device
-                          </th>
-                          <th className="px-4 sm:px-6 py-3 sm:py-4 text-left text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                            Type
-                          </th>
-                          <th className="px-4 sm:px-6 py-3 sm:py-4 text-left text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                            Location
-                          </th>
-                          <th className="px-4 sm:px-6 py-3 sm:py-4 text-left text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                            Status
-                          </th>
-                          <th className="px-4 sm:px-6 py-3 sm:py-4 text-left text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                            Battery
-                          </th>
-                          <th className="px-4 sm:px-6 py-3 sm:py-4 text-left text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                            Signal
-                          </th>
-                          <th className="px-4 sm:px-6 py-3 sm:py-4 text-left text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                            Last Active
-                          </th>
-                          <th className="px-4 sm:px-6 py-3 sm:py-4 text-left text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                            Actions
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-200/50 dark:divide-gray-700/50 bg-white/50 dark:bg-gray-900/50">
-                        {filteredDevices.map((device) => (
-                          <tr
-                            key={device._id}
-                            className="hover:bg-gray-50/60 dark:hover:bg-gray-800/60 transition-colors duration-200"
-                          >
-                            <td className="px-4 sm:px-6 py-3 sm:py-4">
-                              <div className="flex items-center space-x-3">
-                                <div
-                                  className={`h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full ${device.isActive ? 'bg-green-500' : 'bg-red-500'
-                                    } ring-2 ring-white dark:ring-gray-900`}
-                                ></div>
-                                <div>
-                                  <div className="font-semibold text-gray-900 dark:text-white text-sm sm:text-base">{device.name}</div>
-                                  <div className="text-xs text-gray-500 dark:text-gray-400">
-                                    ID: {device._id.slice(-6)}
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4 text-gray-700 dark:text-gray-300 font-medium text-sm">
-                              {device.type || 'N/A'}
-                            </td>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4">
-                              <div className="flex items-center space-x-2 text-gray-700 dark:text-gray-300 text-sm">
-                                <MapPin size={12} className="text-gray-400 flex-shrink-0" />
-                                <span className="truncate">{device.location || 'N/A'}</span>
-                              </div>
-                            </td>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4">
-                              <span
-                                className={`inline-flex items-center px-2 sm:px-3 py-1 rounded-full text-xs font-semibold ${device.isActive
-                                  ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 border border-green-200 dark:border-green-700'
-                                  : 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-700'
-                                  }`}
-                              >
-                                {device.isActive ? (
-                                  <>
-                                    <CheckCircle size={10} className="mr-1" />
-                                    Active
-                                  </>
-                                ) : (
-                                  <>
-                                    <XCircle size={10} className="mr-1" />
-                                    Inactive
-                                  </>
-                                )}
-                              </span>
-                            </td>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4">
-                              {device.batteryLevel ? (
-                                <div className="flex items-center space-x-2">
-                                  <Battery
-                                    size={14}
-                                    className={`${device.batteryLevel > 50
-                                      ? 'text-green-500'
-                                      : device.batteryLevel > 20
-                                        ? 'text-yellow-500'
-                                        : 'text-red-500'
-                                      }`}
-                                  />
-                                  <span
-                                    className={`font-semibold text-sm ${device.batteryLevel > 50
-                                      ? 'text-green-600 dark:text-green-400'
-                                      : device.batteryLevel > 20
-                                        ? 'text-yellow-600 dark:text-yellow-400'
-                                        : 'text-red-600 dark:text-red-400'
-                                      }`}
-                                  >
-                                    {device.batteryLevel}%
-                                  </span>
-                                </div>
-                              ) : (
-                                <span className="text-gray-400 text-sm">N/A</span>
-                              )}
-                            </td>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4">
-                              {device.signalStrength ? (
-                                <div className="flex items-center space-x-2">
-                                  {device.signalStrength > 0 ? (
-                                    <Wifi
-                                      size={14}
-                                      className={`${device.signalStrength > 70
-                                        ? 'text-green-500'
-                                        : device.signalStrength > 30
-                                          ? 'text-yellow-500'
-                                          : 'text-red-500'
-                                        }`}
-                                    />
-                                  ) : (
-                                    <WifiOff size={14} className="text-gray-400" />
-                                  )}
-                                  <span
-                                    className={`font-semibold text-sm ${device.signalStrength > 70
-                                      ? 'text-green-600 dark:text-green-400'
-                                      : device.signalStrength > 30
-                                        ? 'text-yellow-600 dark:text-yellow-400'
-                                        : 'text-red-600 dark:text-red-400'
-                                      }`}
-                                  >
-                                    {device.signalStrength}%
-                                  </span>
-                                </div>
-                              ) : (
-                                <span className="text-gray-400 text-sm">N/A</span>
-                              )}
-                            </td>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4">
-                              {device.lastActive ? (
-                                new Date(device.lastActive).toLocaleString()
-                              ) : (
-                                <span className="text-gray-400 text-sm">N/A</span>
-                              )}
-                            </td>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4">
-                              <Link
-                                to={`/devices/${device._id}`}
-                                className="inline-flex items-center px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition-colors"
-                              >
-                                <Eye size={12} className="mr-1" />
-                                View
-                              </Link>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </section>
-      </div>
+    <div className="fleet-page">
+      <section className="fleet-heading">
+        <div><div className="fleet-eyebrow"><span className={`fleet-live ${wsConnected ? 'on' : ''}`} /> {wsConnected ? 'LIVE TELEMETRY' : 'FLEET MONITORING'}</div><h1>Good day, {displayName.split(' ')[0]}</h1><p>Here’s the current health of your connected devices.</p></div>
+        <div className="fleet-heading-actions"><div className="fleet-updated"><Clock size={15} /><span>Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div><button className="fleet-button secondary" onClick={handleRefresh} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'fleet-spin' : ''} /> Refresh</button><button className="fleet-button primary" onClick={() => navigate('/devices')}><HardDrive size={15} /> Device inventory</button></div>
+      </section>
+      {error && <div className="fleet-notice"><AlertTriangle size={17} /><span>{error}</span><button onClick={() => fetchData()}>Retry</button></div>}
+      <section className="fleet-kpis">
+        <article className="fleet-kpi"><div className="fleet-kpi-top"><span>Registered devices</span><span className="fleet-kpi-icon blue"><HardDrive size={17} /></span></div><strong>{deviceStats.total}</strong><small>Devices assigned to your account</small></article>
+        <article className="fleet-kpi"><div className="fleet-kpi-top"><span>Online now</span><span className="fleet-kpi-icon green"><Wifi size={17} /></span></div><strong>{deviceStats.active}<em>/{deviceStats.total}</em></strong><div className="fleet-progress"><span style={{ width: `${onlineRate}%` }} /></div><small>{onlineRate}% fleet availability</small></article>
+        <article className="fleet-kpi"><div className="fleet-kpi-top"><span>Needs attention</span><span className="fleet-kpi-icon amber"><AlertTriangle size={17} /></span></div><strong>{myDevices.filter(device => !(device.isActive || device.status === 'active') || (Number.isFinite(Number(device.batteryLevel ?? device.battery)) && Number(device.batteryLevel ?? device.battery) < 20)).length}</strong><small>{deviceStats.inactive} offline <i>·</i> {deviceStats.lowBattery} low battery</small></article>
+        <article className="fleet-kpi"><div className="fleet-kpi-top"><span>Maintenance</span><span className="fleet-kpi-icon violet"><Settings size={17} /></span></div><strong>{deviceStats.maintenance}</strong><small>Devices currently in service</small></article>
+      </section>
+      <section className="fleet-content-grid">
+        <div className="fleet-panel fleet-inventory"><div className="fleet-panel-header"><div><h2>Device inventory</h2><p>Monitor status and jump into device telemetry.</p></div><button className="fleet-icon-action" onClick={exportDevices} title="Export device list"><Download size={17} /></button></div>
+          <div className="fleet-toolbar"><label className="fleet-filter-search"><Search size={16} /><input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Find a device or location" /></label><select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} aria-label="Filter by status"><option value="all">All status</option><option value="active">Online</option><option value="inactive">Offline</option><option value="maintenance">Maintenance</option><option value="low-battery">Low battery</option></select></div>
+          <div className="fleet-table-wrap"><table className="fleet-table"><thead><tr><th>DEVICE</th><th>STATUS</th><th>BATTERY</th><th>LOCATION</th><th>LAST SIGNAL</th><th></th></tr></thead><tbody>
+            {filteredDevices.map(device => { const id = device._id || device.id; const online = device.isActive || device.status === 'active'; const battery = device.batteryLevel === null && device.battery === null ? Number.NaN : Number(device.batteryLevel ?? device.battery); return <tr key={id} onClick={() => navigate(`/devices/${id}`)}><td><div className="fleet-device-cell"><span className={`fleet-device-glyph ${online ? 'online' : 'offline'}`}><Activity size={16} /></span><span><strong>{device.name || 'Unnamed device'}</strong><small>{device.type || 'Sensor device'}</small></span></div></td><td><span className={`fleet-status ${online ? 'online' : device.status === 'maintenance' ? 'maintenance' : 'offline'}`}><i />{device.status === 'maintenance' ? 'Maintenance' : online ? 'Online' : 'Offline'}</span></td><td><span className={`fleet-battery ${battery && battery < 20 ? 'low' : ''}`}><Battery size={15} />{Number.isFinite(battery) ? `${battery}%` : '—'}</span></td><td><span className="fleet-location"><MapPin size={14} />{device.location || 'Unassigned'}</span></td><td className="fleet-last-seen">{formatSeen(device.lastActive || device.updatedAt)}</td><td><ChevronRight size={16} className="fleet-row-arrow" /></td></tr> })}
+            {filteredDevices.length === 0 && <tr><td colSpan="6"><div className="fleet-empty"><HardDrive size={24} /><strong>{myDevices.length ? 'No devices match your filters' : 'No devices assigned yet'}</strong><span>{myDevices.length ? 'Try another search or status.' : 'Your assigned sensors will appear here when connected.'}</span></div></td></tr>}
+          </tbody></table></div>
+          <div className="fleet-table-footer"><span>Showing <strong>{filteredDevices.length}</strong> of <strong>{deviceStats.total}</strong> devices</span><Link to="/devices">Open device management <ChevronRight size={14} /></Link></div>
+        </div>
+        <aside className="fleet-panel fleet-alerts"><div className="fleet-panel-header"><div><h2>Recent alerts</h2><p>Events that may need your attention.</p></div><Link className="fleet-alert-count" to="/alerts">{recentAlerts.length} active</Link></div>
+          <div className="fleet-alert-list">{recentAlerts.length ? recentAlerts.slice(0, 6).map((alert, index) => <div className="fleet-alert-row" key={alert._id || alert.id || index}><span className={`fleet-alert-mark ${(alert.severity || '').toLowerCase()}`}><AlertTriangle size={15} /></span><div><strong>{alert.message || `Alert from ${alert.deviceName || 'sensor'}`}</strong><span>{alert.deviceName || 'Device event'} <i>·</i> {formatSeen(alert.timestamp || alert.createdAt)}</span></div></div>) : <div className="fleet-alert-empty"><span><CheckCircle size={19} /></span><strong>All quiet</strong><p>No active device alerts right now.</p></div>}</div>
+          <Link to="/alerts" className="fleet-alert-link">View alert center <ChevronRight size={14} /></Link>
+        </aside>
+      </section>
+      <footer className="fleet-footer"><span><span className={`fleet-live ${wsConnected ? 'on' : ''}`} /> {wsConnected ? 'Telemetry stream connected' : `Connection: ${connectionStatus}`}</span><span>Device data refreshes automatically when live telemetry is available.</span></footer>
     </div>
   );
 }

@@ -4,7 +4,6 @@ import { useState, useEffect } from "react"
 import { Link } from "react-router-dom"
 import { motion } from "framer-motion"
 import { Calendar, User, ArrowRight, Star, Eye, Clock, Tag } from "lucide-react"
-import axios from "axios"
 // import { baseurl } from "../App"
 import { useAuth } from "../contexts/AuthContext" // Import useAuth hook
 import React from "react"

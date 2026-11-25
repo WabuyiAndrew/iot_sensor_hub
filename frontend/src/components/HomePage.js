@@ -7,7 +7,7 @@ import { useRealtimeData } from "../hooks/useRealtimeData"
 import { useSystemMonitoring } from "../hooks/useSystemMonitoring"
 import useLogout from "../hooks/useLogout"
 import { SearchProvider, useSearch } from "../contexts/SearchContext"
-import ResponsiveNavigation from "./ResponsiveNavigation"
+import OperationsShell from "./OperationsShell"
 import { useAuth } from "../contexts/AuthContext"
 import OfflineIndicator from "./OfflineIndicator"
 import {
@@ -345,204 +345,16 @@ function HomePageContent() {
     )
   }
 
-  return (
-    <div
-      className={`flex flex-col lg:flex-row h-screen ${darkMode ? "dark" : ""} bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950`}
-    >
-      <OfflineIndicator />
-
-      <ResponsiveNavigation
-        open={open}
-        setOpen={setOpen}
-        filteredSidebarItems={filteredSidebarItems}
-        userInfo={authUser}
-        logout={handleLogout}
-        darkMode={darkMode}
-        toggleDarkMode={toggleDarkMode}
-        systemHealth={systemHealth}
-        isHealthy={isHealthy}
-        isDegraded={isDegraded}
-        isUnhealthy={isUnhealthy}
-        userCanViewTanks={userCanViewTanks}
-        tankAccessLoading={tankAccessLoading}
-        className="text-gray-800 dark:text-white"
-      />
-
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Desktop Header - Enhanced with real-time indicators and error states */}
-        <div className="hidden lg:flex bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 dark:from-gray-800 dark:via-slate-800 dark:to-gray-900 text-white p-4 shadow-xl">
-          <div className="flex-1 max-w-2xl mr-6">
-            <form onSubmit={handleSearchSubmit} className="relative group">
-              <div className={`relative transition-all duration-300 ${searchFocused ? "scale-105" : ""}`}>
-                <input
-                  type="search"
-                  placeholder="Search devices, users, alerts, tanks..."
-                  value={globalSearchTerm}
-                  onChange={(e) => setGlobalSearchTerm(e.target.value)}
-                  onFocus={() => setSearchFocused(true)}
-                  onBlur={() => setSearchFocused(false)}
-                  className="w-full bg-white/10 backdrop-blur-sm text-white placeholder-white/70 rounded-2xl py-3 pl-12 pr-12 focus:outline-none focus:ring-2 focus:ring-white/30 focus:bg-white/20 transition-all duration-300 border border-white/20"
-                />
-                <Search
-                  size={20}
-                  className="absolute left-4 top-1/2 transform -translate-y-1/2 text-white/70 group-hover:text-white transition-colors duration-200"
-                />
-                {globalSearchTerm && (
-                  <button
-                    type="button"
-                    onClick={clearSearch}
-                    className="absolute right-4 top-1/2 transform -translate-y-1/2 text-white/70 hover:text-white transition-colors duration-200"
-                  >
-                    <X size={16} />
-                  </button>
-                )}
-              </div>
-              {searchFocused && globalSearchTerm && (
-                <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 p-4 z-50">
-                  <p className="text-sm text-gray-600 dark:text-gray-300">
-                    Press Enter to search for "{globalSearchTerm}"
-                  </p>
-                </div>
-              )}
-            </form>
-          </div>
-          <div className="flex items-center space-x-4">
-            {/* Real-time System Status with error handling */}
-            <div className="flex items-center gap-2 px-3 py-2 bg-white/10 backdrop-blur-sm rounded-xl">
-              {isHealthy && <CheckCircle className="w-4 h-4 text-green-400" />}
-              {isDegraded && <AlertTriangle className="w-4 h-4 text-yellow-400" />}
-              {isUnhealthy && <XCircle className="w-4 h-4 text-red-400" />}
-              {systemError && <AlertTriangle className="w-4 h-4 text-orange-400" />}
-              <span className="text-sm font-medium">
-                System: {systemError ? "Error" : systemHealth?.status || "Unknown"}
-                {isUsingRealtime && <span className="text-green-300 ml-1">●</span>}
-              </span>
-            </div>
-
-            {/* WebSocket Connection Status */}
-            <div className="flex items-center gap-2 px-3 py-2 bg-white/10 backdrop-blur-sm rounded-xl">
-              <div
-                className={`w-2 h-2 rounded-full ${systemConnected ? "bg-green-400 animate-pulse" : "bg-orange-400"}`}
-              ></div>
-              <span className="text-sm font-medium">{systemConnected ? "Live" : "Offline"}</span>
-            </div>
-
-            {/* Tank Access Indicator for Users with error state */}
-            {authUser?.role === "user" && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-white/10 backdrop-blur-sm rounded-xl">
-                <Droplet className="w-4 h-4" />
-                <span className="text-sm font-medium">
-                  Tanks:{" "}
-                  {tankAccessError
-                    ? "Error"
-                    : tankAccessLoading
-                      ? "Checking..."
-                      : userCanViewTanks
-                        ? "Available"
-                        : "No Access"}
-                </span>
-                {tankAccessError && <AlertTriangle className="w-3 h-3 text-orange-400 ml-1" />}
-              </div>
-            )}
-
-            <button
-              className="p-3 rounded-xl bg-white/10 hover:bg-white/20 transition-all duration-300 backdrop-blur-sm group"
-              title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={toggleDarkMode}
-            >
-              {darkMode ? (
-                <Sun size={20} className="text-yellow-300 group-hover:scale-110 transition-transform duration-200" />
-              ) : (
-                <Moon size={20} className="text-blue-200 group-hover:scale-110 transition-transform duration-200" />
-              )}
-            </button>
-            <div className="relative">
-              <button
-                onClick={toggleDropdown}
-                className="p-3 rounded-xl bg-white/10 hover:bg-white/20 transition-all duration-300 backdrop-blur-sm group"
-                title="User menu"
-              >
-                <UserCircle size={24} className="group-hover:scale-110 transition-transform duration-200" />
-              </button>
-              {dropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white/95 dark:bg-gray-800/95 backdrop-blur-lg rounded-2xl shadow-2xl py-2 z-50 border border-white/20 dark:border-gray-700/50">
-                  <div className="px-4 py-3 border-b border-gray-200/50 dark:border-gray-700/50">
-                    <p className="text-sm font-semibold text-gray-900 dark:text-white">{authUser?.emailid}</p>
-                    <p className="text-xs text-gray-500 dark:text-gray-300 capitalize">{authUser?.role} Account</p>
-                    {authUser?.role === "user" && (
-                      <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-                        Tank Access:{" "}
-                        {tankAccessError ? "Error" : userCanViewTanks ? "✓ Enabled" : "✗ No devices assigned"}
-                      </p>
-                    )}
-                    {isUsingRealtime && (
-                      <div className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400 mt-1">
-                        <Wifi className="w-3 h-3" />
-                        Real-time Connected
-                      </div>
-                    )}
-                  </div>
-                  {/* <button
-                    onClick={() => {
-                      nav("/myprofile")
-                      setDropdownOpen(false)
-                    }}
-                    className="flex items-center w-full px-4 py-3 text-sm text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-700/50 transition-colors duration-200"
-                  >
-                    <User size={16} className="mr-3" />
-                    My Profile
-                  </button> */}
-                  {/* <button
-                    onClick={() => {
-                      nav("/editprofile")
-                      setDropdownOpen(false)
-                    }}
-                    className="flex items-center w-full px-4 py-3 text-sm text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-700/50 transition-colors duration-200"
-                  >
-                    <Edit3 size={16} className="mr-3" />
-                    Edit Profile
-                  </button> */}
-
-                  <div className="border-t border-gray-200/50 dark:border-gray-700/50 my-1"></div>
-                  <button
-                    onClick={handleLogout}
-                    className="flex items-center w-full px-4 py-3 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors duration-200"
-                  >
-                    <LogOut size={16} className="mr-3" />
-                    Logout
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto bg-gradient-to-br from-slate-50/50 via-blue-50/30 to-indigo-50/50 dark:from-gray-900/50 dark:via-slate-900/30 dark:to-indigo-950/50 backdrop-blur-sm">
-          <div className="p-3 sm:p-6 text-gray-800 dark:text-white">
-            <Outlet
-              context={{
-                userRole: authUser?.role,
-                canViewTankTypes: userCanViewTanks,
-                globalAlerts: processedGlobalAlerts,
-                systemHealth: systemHealth,
-                isHealthy: isHealthy,
-                isDegraded: isDegraded,
-                isUnhealthy: isUnhealthy,
-                userInfo: authUser,
-                isRealtimeConnected: systemConnected,
-                isUsingRealtime: isUsingRealtime,
-                hasErrors: {
-                  system: !!systemError,
-                  alerts: !!alertsError,
-                  tankAccess: !!tankAccessError,
-                  user: !!userError,
-                },
-              }}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  )
+  return <OperationsShell
+    open={open} setOpen={setOpen} darkMode={darkMode} toggleDarkMode={toggleDarkMode}
+    authUser={authUser} logout={handleLogout} globalSearchTerm={globalSearchTerm}
+    setGlobalSearchTerm={setGlobalSearchTerm} dropdownOpen={dropdownOpen} setDropdownOpen={setDropdownOpen}
+    systemHealth={systemHealth} systemConnected={systemConnected} isUsingRealtime={isUsingRealtime}
+    systemError={systemError} isHealthy={isHealthy} isDegraded={isDegraded} isUnhealthy={isUnhealthy}
+    userCanViewTanks={userCanViewTanks} tankAccessLoading={tankAccessLoading} tankAccessError={tankAccessError}
+    processedGlobalAlerts={processedGlobalAlerts} alertsError={alertsError} userError={userError}
+    filteredSidebarItems={filteredSidebarItems}
+  />
 }
 
 function HomePage() {

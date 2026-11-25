@@ -3,12 +3,11 @@
 import { useState, useEffect } from "react"
 import { useParams, Link } from "react-router-dom"
 import { Calendar, User, ArrowLeft, Tag, Clock, Eye } from "lucide-react"
-import axios from "axios"
 // import { baseurl } from "../App" // Removed this line
 import { useAuth } from "../contexts/AuthContext" // Replaced with this line
 import React from "react"
 
-interface BlogPost {
+interface BlogPostData {
   _id: string
   title: string
   slug: string
@@ -27,7 +26,7 @@ interface BlogPost {
 
 export default function BlogPost() {
   const { slug } = useParams<{ slug: string }>()
-  const [post, setPost] = useState<BlogPost | null>(null)
+const [post, setPost] = useState<BlogPostData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const { axiosInstance } = useAuth() // Added this line to get the axios instance

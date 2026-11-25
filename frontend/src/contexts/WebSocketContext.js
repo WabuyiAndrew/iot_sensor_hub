@@ -59,7 +59,6 @@ export const WebSocketProvider = ({ children }) => {
 
   const CIRCUIT_BREAKER_FAILURE_THRESHOLD = 5
   const CIRCUIT_BREAKER_TIMEOUT = 300000 // 5 minutes
-  const CIRCUIT_BREAKER_HALF_OPEN_TIMEOUT = 60000 // 1 minute
 
   const checkCircuitBreaker = useCallback(() => {
     const now = Date.now()
@@ -167,7 +166,7 @@ export const WebSocketProvider = ({ children }) => {
     isAuthenticatedRef.current = false
     setConnectionStatus((prev) => ({ ...prev, status: "connecting" }))
 
-    const wsUrl = `ws://localhost:5050`
+    const wsUrl = process.env.REACT_APP_WEBSOCKET_URL || `ws://localhost:5000`
     console.log("Attempting WebSocket connection to:", wsUrl)
     wsRef.current = new WebSocket(wsUrl)
 

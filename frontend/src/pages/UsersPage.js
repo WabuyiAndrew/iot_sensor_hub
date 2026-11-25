@@ -34,7 +34,7 @@ const UsersPage = () => {
   const [showEditUserModal, setShowEditUserModal] = useState(false) // Controls visibility of Edit User modal - FIX: Corrected typo in setter name
   const [selectedUser, setSelectedUser] = useState(null) // Stores data of the user being edited
   const [cookies] = useCookies(["token"]) // For accessing authentication token
-  const [viewMode, setViewMode] = useState("grid") // 'grid' or 'list' for user display
+  const [viewMode, setViewMode] = useState("list") // 'grid' or 'list' for user display
   const [sortBy, setSortBy] = useState("username") // Field to sort users by
   const [sortOrder, setSortOrder] = useState("asc") // Sort order: 'asc' or 'desc'
   const [filterRole, setFilterRole] = useState("all") // Filter users by role
@@ -44,10 +44,10 @@ const UsersPage = () => {
   // Determine base URL from environment variable for API calls.
   // Prioritizes NEXT_PUBLIC_BASE_URL for Next.js, then REACT_APP_BASE_URL for Create React App,
   // falling back to a default localhost URL.
-  const baseurl = process.env.NEXT_PUBLIC_BASE_URL || process.env.REACT_APP_BASE_URL || "http://localhost:5050"
+  const baseurl = process.env.NEXT_PUBLIC_BASE_URL || process.env.REACT_APP_BASE_URL || "http://localhost:5000"
 
   // Get user authentication context
-  const { user, isAuthenticated } = useAuth()
+  const { user } = useAuth()
   // Determine if the current user has admin privileges
   const isAdmin = user && user.role === "admin"
 
@@ -354,7 +354,7 @@ const UsersPage = () => {
   }
 
   return (
-    <div className="p-6 bg-gradient-to-br from-white via-blue-50/30 to-indigo-50/30 dark:from-gray-900 dark:via-slate-900/50 dark:to-indigo-950/30 rounded-2xl shadow-xl min-h-[calc(100vh-120px)]">
+    <div className="ops-users-page p-6 bg-gradient-to-br from-white via-blue-50/30 to-indigo-50/30 dark:from-gray-900 dark:via-slate-900/50 dark:to-indigo-950/30 rounded-2xl shadow-xl min-h-[calc(100vh-120px)]">
       {/* Enhanced Header Section */}
       <div className="mb-8">
         <div className="flex items-center mb-6">

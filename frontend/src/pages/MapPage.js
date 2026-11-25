@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react"
+﻿import { useState, useEffect, useMemo, useCallback } from "react"
 import { useOutletContext } from "react-router-dom"
 import { useCookies } from "react-cookie"
 import axios from "axios"
@@ -163,7 +163,7 @@ const MapPage = () => {
   const [lastRefresh, setLastRefresh] = useState(new Date())
   const [cookies] = useCookies(["token"])
 
-  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5050"
+  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000"
 
   // Get data from context for alerts
   const { userRole, allDevicesSensorData, globalAlerts, userInfo } = useOutletContext()
@@ -452,7 +452,7 @@ const MapPage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950">
+    <div className="ops-map-page min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950">
       <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {/* Enhanced Header */}
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 dark:from-gray-800 dark:via-slate-800 dark:to-gray-900 text-white p-6 sm:p-8 shadow-2xl">

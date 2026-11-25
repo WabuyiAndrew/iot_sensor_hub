@@ -1,329 +1,122 @@
-"use client"
-
-import { useState } from "react"
-import { Link, useNavigate, useLocation } from "react-router-dom"
-import { motion } from "framer-motion"
-import { ArrowLeft, Mail, Lock, Eye, EyeOff, Gauge, AlertCircle, CheckCircle, Loader2 } from "lucide-react"
-import { toast } from "react-hot-toast"
-import "./Login.css"
+﻿import { useState } from "react"
+import { Link, useLocation, useNavigate } from "react-router-dom"
+import { ArrowLeft, ArrowRight, CheckCircle, Droplets, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from "lucide-react"
 import axios from "axios"
+import { toast } from "react-hot-toast"
 import { useAuth } from "../contexts/AuthContext"
+import "./Login.css"
 
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5050"
-// "https://api.2tume.com"
+const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000"
 
-const Login = () => {
-  const [formData, setFormData] = useState({
-    emailid: "",
-    password: "",
-  })
+export default function Login() {
+  const [formData, setFormData] = useState({ emailid: "", password: "" })
+  const [forgotEmail, setForgotEmail] = useState("")
   const [showPassword, setShowPassword] = useState(false)
+  const [rememberMe, setRememberMe] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [showForgotPassword, setShowForgotPassword] = useState(false)
-  const [forgotEmail, setForgotEmail] = useState("")
   const [forgotPasswordStatus, setForgotPasswordStatus] = useState(null)
-  const [rememberMe, setRememberMe] = useState(false)
-
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
-  const handleInputChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    })
+  const handleInputChange = ({ target: { name, value } }) => {
+    setFormData((current) => ({ ...current, [name]: value }))
   }
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    if (isLoading) return
     setIsLoading(true)
 
     try {
-      console.log("[Login] Attempting login with:", { emailid: formData.emailid, rememberMe })
-
-      const response = await axios.post(
+      const { data } = await axios.post(
         `${baseurl}/api/users/login`,
-        {
-          ...formData,
-          rememberMe,
-        },
-        {
-          withCredentials: true,
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          }
-        }
+        { ...formData, rememberMe },
+        { withCredentials: true, headers: { "Content-Type": "application/json", Accept: "application/json" } },
       )
 
-      console.log("[Login] Login response:", response.data)
-      const { success, message, token, user } = response.data
-
-      if (success && token) {
-        console.log("[Login] Login successful, token received:", token ? "exists" : "missing")
-        await login(token, rememberMe)
-        toast.success("Login successful!")
-        const from = location.state?.from?.pathname || (user?.role === "admin" ? "/dashboard" : "/my-dashboard")
-        navigate(from, { replace: true })
-      } else if (success && user) {
-        const cookieToken = document.cookie
-          .split('; ')
-          .find(row => row.startsWith('token='))
-          ?.split('=')[1];
-
-        if (cookieToken) {
-          await login(cookieToken, rememberMe)
-          toast.success("Login successful!")
-          const from = location.state?.from?.pathname || (user?.role === "admin" ? "/dashboard" : "/my-dashboard")
-          navigate(from, { replace: true })
-        } else {
-          toast.error("Authentication failed - no token received")
-        }
-      } else {
-        console.error("[Login] Login failed - no token or success=false:", { success, token: token ? "exists" : "missing" })
-        toast.error(message || "Login failed - no authentication token received")
+      if (!data?.success || !data.token) {
+        throw new Error(data?.message || "Sign in failed. Check your details and try again.")
       }
+
+      login(data.token, rememberMe, data.user)
+      toast.success("Signed in successfully.")
+      const destination = location.state?.from?.pathname || (data.user?.role === "admin" ? "/dashboard" : "/my-dashboard")
+      navigate(destination, { replace: true })
     } catch (error) {
-      console.error("Login error:", error.response?.data || error.message)
-      toast.error(error.response?.data?.message || "Login failed. Please try again.")
+      toast.error(error.response?.data?.message || error.message || "Unable to sign in. Please try again.")
     } finally {
       setIsLoading(false)
     }
   }
 
-  const handleForgotPassword = async (e) => {
-    e.preventDefault()
-    setForgotPasswordStatus("loading")
+  const handleForgotPassword = async (event) => {
+    event.preventDefault()
+    if (isLoading) return
     setIsLoading(true)
+    setForgotPasswordStatus(null)
 
     try {
-      const response = await axios.post(
+      const { data } = await axios.post(
         `${baseurl}/api/users/forgot-password`,
         { email: forgotEmail },
-        {
-          withCredentials: true,
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          }
-        }
+        { withCredentials: true, headers: { "Content-Type": "application/json", Accept: "application/json" } },
       )
-
-      const { success, message } = response.data
-
-      if (success) {
-        setForgotPasswordStatus("success")
-        toast.success("Password reset link sent to your email!")
-      } else {
-        setForgotPasswordStatus("error")
-        toast.error(message || "Failed to send reset link")
-      }
+      if (!data?.success) throw new Error(data?.message || "Unable to send a reset link.")
+      setForgotPasswordStatus("success")
+      toast.success("Password reset link sent. Check your email.")
     } catch (error) {
-      console.error("Forgot password error:", error.response?.data || error.message)
       setForgotPasswordStatus("error")
-      toast.error(error.response?.data?.message || "Network error. Please try again.")
+      toast.error(error.response?.data?.message || error.message || "Unable to send a reset link.")
     } finally {
       setIsLoading(false)
     }
-  }
-
-  if (showForgotPassword) {
-    return (
-      <div className="login-container">
-        <div className="login-background">
-          <div className="bg-gradient"></div>
-          <div className="bg-gradient"></div>
-          <div className="bg-gradient"></div>
-        </div>
-
-        <div className="login-content">
-          <motion.div
-            className="login-card"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-          >
-            <div className="login-header">
-              <button className="back-button" onClick={() => setShowForgotPassword(false)}>
-                <ArrowLeft className="w-4 h-4" />
-                Back to Login
-              </button>
-
-              <div className="logo">
-                <div className="logo-icon">
-                  <Gauge className="w-6 h-6" />
-                </div>
-                <span className="logo-text">2tume</span>
-              </div>
-
-              <div className="login-title">
-                <h1>Reset Password</h1>
-                <p>Enter the email address for your admin account and we'll send a link to reset your password.</p>
-              </div>
-            </div>
-
-            <form className="login-form" onSubmit={handleForgotPassword}>
-              <div className="form-group">
-                <div className="input-wrapper">
-                  <div className="input-icon-wrapper">
-                    <Mail className="input-icon" />
-                  </div>
-                  <input
-                    type="email"
-                    name="email"
-                    placeholder="Enter your email"
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              {forgotPasswordStatus === "success" && (
-                <div className="form-status success">
-                  <CheckCircle className="w-5 h-5" />
-                  <span>Reset link sent! Check your email.</span>
-                </div>
-              )}
-
-              {forgotPasswordStatus === "error" && (
-                <div className="form-status error">
-                  <AlertCircle className="w-5 h-5" />
-                  <span>Failed to send reset link. Please try again.</span>
-                </div>
-              )}
-
-              <button type="submit" className="submit-button" disabled={isLoading}>
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>Sending...</span>
-                  </>
-                ) : (
-                  <span>Send Reset Link</span>
-                )}
-              </button>
-            </form>
-          </motion.div>
-        </div>
-      </div>
-    )
   }
 
   return (
-    <div className="login-container">
-      <div className="login-background">
-        <div className="bg-gradient"></div>
-        <div className="bg-gradient"></div>
-        <div className="bg-gradient"></div>
-      </div>
+    <main className="auth-page">
+      <section className="auth-intro" aria-label="2tume water operations">
+        <Link to="/" className="auth-brand"><span><Droplets size={20} /></span><strong>2tume<small>WATER OPERATIONS</small></strong></Link>
+        <div className="auth-intro-copy">
+          <div className="auth-eyebrow"><i /> WATER ASSET OPERATIONS</div>
+          <h1>Water assets.<br /><em>Under control.</em></h1>
+          <p>A clear operational view for teams responsible for reliable water storage and monitoring.</p>
+          <div className="auth-assurance"><ShieldCheck size={17} /><span>Secure, role-based workspace access</span></div>
+        </div>
+        <div className="auth-intro-footer">DEVICE HEALTH <i /> TANK MONITORING <i /> ALERT RESPONSE</div>
+      </section>
 
-      <div className="login-content">
-        <motion.div
-          className="login-card"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          <div className="login-header">
-            <Link to="/" className="back-button">
-              <ArrowLeft className="w-4 h-4" />
-              Home
-            </Link>
-
-            <div className="logo">
-              <div className="logo-icon">
-                <Gauge className="w-6 h-6" />
-              </div>
-              <span className="logo-text">2tume</span>
-            </div>
-
-            <div className="login-title">
-              <h1>Admin Access</h1>
-              <p>Sign in to access the IoT dashboard and manage the system.</p>
-            </div>
+      <section className="auth-main">
+        <div className="auth-card">
+          <Link to="/" className="auth-home-link"><ArrowLeft size={15} /> Back to home</Link>
+          <div className="auth-heading">
+            <div className="auth-mark"><Droplets size={20} /></div>
+            <div className="auth-kicker">2TUME WORKSPACE</div>
+            <h2>{showForgotPassword ? "Reset your password" : "Welcome back"}</h2>
+            <p>{showForgotPassword ? "Enter your account email and we’ll send you a reset link." : "Sign in to continue to your monitoring workspace."}</p>
           </div>
 
-          <form className="login-form" onSubmit={handleSubmit}>
-            <div className="form-group">
-              <div className="input-wrapper">
-                <div className="input-icon-wrapper">
-                  <Mail className="input-icon" />
-                </div>
-                <input
-                  type="email"
-                  name="emailid"
-                  placeholder="Enter your email"
-                  value={formData.emailid}
-                  onChange={handleInputChange}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <div className="input-wrapper">
-                <div className="input-icon-wrapper">
-                  <Lock className="input-icon" />
-                </div>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  name="password"
-                  placeholder="Enter your password"
-                  value={formData.password}
-                  onChange={handleInputChange}
-                  required
-                />
-                <div className="input-icon-wrapper password-toggle" onClick={() => setShowPassword(!showPassword)}>
-                  {showPassword ? <EyeOff className="input-icon" /> : <Eye className="input-icon" />}
-                </div>
-              </div>
-            </div>
-
-            <div className="form-options">
-              <label className="remember-me">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                />
-                Remember me
-              </label>
-
-              <button type="button" className="forgot-password" onClick={() => setShowForgotPassword(true)}>
-                Forgot password?
-              </button>
-            </div>
-
-            <button type="submit" className="submit-button" disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Signing in...</span>
-                </>
-              ) : (
-                <span>Sign In</span>
-              )}
-            </button>
-          </form>
-
-          <div className="login-footer">
-            <p>
-              By signing in, you agree to our{" "}
-              <Link to="/terms" className="footer-link">
-                Terms of Service
-              </Link>{" "}
-              and{" "}
-              <Link to="/privacy" className="footer-link">
-                Privacy Policy
-              </Link>
-            </p>
-          </div>
-        </motion.div>
-      </div>
-    </div>
+          {showForgotPassword ? (
+            <form className="auth-form" onSubmit={handleForgotPassword}>
+              <label className="auth-field"><span>Email address</span><span className="auth-input"><Mail size={17} /><input autoComplete="email" type="email" name="email" placeholder="you@company.com" value={forgotEmail} onChange={(event) => setForgotEmail(event.target.value)} required /></span></label>
+              {forgotPasswordStatus === "success" && <div className="auth-status success"><CheckCircle size={16} /> Reset link sent. Check your inbox.</div>}
+              {forgotPasswordStatus === "error" && <div className="auth-status error">We couldn’t send the link. Please try again.</div>}
+              <button className="auth-submit" type="submit" disabled={isLoading}>{isLoading ? <><Loader2 size={16} className="auth-spin" /> Sending link…</> : <>Send reset link <ArrowRight size={16} /></>}</button>
+              <button className="auth-back-button" type="button" onClick={() => { setShowForgotPassword(false); setForgotPasswordStatus(null) }}>Return to sign in</button>
+            </form>
+          ) : (
+            <form className="auth-form" onSubmit={handleSubmit}>
+              <label className="auth-field"><span>Email address</span><span className="auth-input"><Mail size={17} /><input autoComplete="username" type="email" name="emailid" placeholder="you@company.com" value={formData.emailid} onChange={handleInputChange} required /></span></label>
+              <label className="auth-field"><span>Password</span><span className="auth-input"><Lock size={17} /><input autoComplete="current-password" type={showPassword ? "text" : "password"} name="password" placeholder="Enter your password" value={formData.password} onChange={handleInputChange} required /><button type="button" className="auth-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>
+              <div className="auth-options"><label className="auth-remember"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} /> Remember me</label><button type="button" className="auth-forgot" onClick={() => setShowForgotPassword(true)}>Forgot password?</button></div>
+              <button className="auth-submit" type="submit" disabled={isLoading}>{isLoading ? <><Loader2 size={16} className="auth-spin" /> Signing in…</> : <>Sign in <ArrowRight size={16} /></>}</button>
+            </form>
+          )}
+          <div className="auth-card-footer"><ShieldCheck size={14} /><span>Your account access is protected and scoped to your role.</span></div>
+        </div>
+        <footer className="auth-footer"><span>© {new Date().getFullYear()} 2tume</span><span>Water operations, made clearer.</span></footer>
+      </section>
+    </main>
   )
 }
-
-export default Login

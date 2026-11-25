@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react"
+﻿import { useState, useEffect, useMemo } from "react"
 import { Bell, Settings, AlertTriangle, CheckCircle, Clock, Search, X, Eye, Trash2, RefreshCw, CreditCard as Edit, Save, XCircle } from "lucide-react"
 import { useAuth } from "../contexts/AuthContext"
 import { useGlobalAlertsIntegration } from "../hooks/useGlobalAlertsIntegration"
@@ -97,10 +97,10 @@ const AlertsPage = () => {
       })
 
       setLocalThresholds(updatedThresholds)
-      console.log('✅ Thresholds loaded successfully:', updatedThresholds.length, 'parameters configured')
+      console.log('âœ… Thresholds loaded successfully:', updatedThresholds.length, 'parameters configured')
     } catch (err) {
       // Use console warning instead of UI error for fetch failures
-      console.warn("⚠️  Failed to fetch threshold configuration:", {
+      console.warn("âš ï¸  Failed to fetch threshold configuration:", {
         error: err.message,
         status: err.response?.status,
         statusText: err.response?.statusText,
@@ -118,7 +118,7 @@ const AlertsPage = () => {
       }))
       setLocalThresholds(defaultThresholds)
       
-      console.warn("📋 Initialized with default threshold configuration (no values set)")
+      console.warn("ðŸ“‹ Initialized with default threshold configuration (no values set)")
     } finally {
       setThresholdLoading(false)
     }
@@ -205,7 +205,7 @@ const AlertsPage = () => {
         response = await axiosInstance.post(`/api/thresholds`, payload)
       }
       
-      console.log('✅ Threshold saved successfully:', payload.parameter)
+      console.log('âœ… Threshold saved successfully:', payload.parameter)
       
       // Reset state and refresh
       setEditingThreshold(null)
@@ -223,7 +223,7 @@ const AlertsPage = () => {
       ])
       
     } catch (err) {
-      console.error("❌ Error saving threshold:", err)
+      console.error("âŒ Error saving threshold:", err)
       const errorMessage = err.response?.data?.message || 
                           err.response?.data?.error || 
                           err.message || 
@@ -256,7 +256,7 @@ const AlertsPage = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="ops-alert-page space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
@@ -317,7 +317,7 @@ const AlertsPage = () => {
       </div>
 
       {activeTab === "alerts" && (
-        <div className="space-y-6">
+        <div className="ops-alert-page space-y-6">
           {/* Enhanced System Status - Alert Coverage only shown to admins */}
           <div className={`grid grid-cols-1 gap-4 ${userRole === "admin" ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
             <div className={`p-4 rounded-xl border ${
@@ -560,7 +560,7 @@ const AlertsPage = () => {
       )}
 
       {activeTab === "thresholds" && userRole === "admin" && (
-        <div className="space-y-6">
+        <div className="ops-alert-page space-y-6">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">Threshold Configuration</h2>

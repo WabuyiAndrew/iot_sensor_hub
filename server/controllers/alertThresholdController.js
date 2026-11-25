@@ -1,6 +1,5 @@
 // backend/controllers/alertThresholdController.js
 const AlertThreshold = require("../models/AlertThreshold")
-const User = require("../models/user")
 
 // Get all alert thresholds
 const getAllThresholds = async (req, res) => {
@@ -69,10 +68,6 @@ const createThreshold = async (req, res) => {
   try {
     const { parameter, warningThreshold, criticalThreshold, description, isActive } = req.body
 
-    console.log('=== CREATE THRESHOLD DEBUG ===')
-    console.log('Request body:', JSON.stringify(req.body, null, 2))
-    console.log('User ID:', req.user?.id)
-
     // Validate input
     if (!parameter) {
       return res.status(400).json({
@@ -107,15 +102,11 @@ const createThreshold = async (req, res) => {
       createdBy: req.user.id,
     }
 
-    console.log('Creating threshold with data:', JSON.stringify(thresholdData, null, 2))
-
     const threshold = new AlertThreshold(thresholdData)
     await threshold.save()
 
     // Populate the created threshold
     await threshold.populate("createdBy", "username emailid")
-
-    console.log('Threshold created successfully:', JSON.stringify(threshold, null, 2))
 
     res.status(201).json({
       success: true,
@@ -124,11 +115,6 @@ const createThreshold = async (req, res) => {
     })
   } catch (error) {
     console.error("Error creating alert threshold:", error)
-    console.log('=== CREATE THRESHOLD ERROR ===')
-    console.log('Error name:', error.name)
-    console.log('Error message:', error.message)
-    console.log('Error stack:', error.stack)
-
     // Handle validation errors
     if (error.name === 'ValidationError') {
       const validationErrors = Object.values(error.errors).map(err => err.message)
@@ -151,10 +137,6 @@ const createThreshold = async (req, res) => {
 const updateThreshold = async (req, res) => {
   try {
     const { warningThreshold, criticalThreshold, description, isActive } = req.body
-
-    console.log('=== UPDATE THRESHOLD DEBUG ===')
-    console.log('Threshold ID:', req.params.id)
-    console.log('Request body:', JSON.stringify(req.body, null, 2))
 
     const threshold = await AlertThreshold.findById(req.params.id)
     if (!threshold) {
@@ -180,15 +162,11 @@ const updateThreshold = async (req, res) => {
 
     threshold.lastUpdatedBy = req.user.id
 
-    console.log('Updated threshold before save:', JSON.stringify(threshold, null, 2))
-
     await threshold.save()
 
     // Populate the updated threshold
     await threshold.populate("createdBy", "username emailid")
     await threshold.populate("lastUpdatedBy", "username emailid")
-
-    console.log('Threshold updated successfully')
 
     res.status(200).json({
       success: true,
@@ -197,10 +175,6 @@ const updateThreshold = async (req, res) => {
     })
   } catch (error) {
     console.error("Error updating alert threshold:", error)
-    console.log('=== UPDATE THRESHOLD ERROR ===')
-    console.log('Error name:', error.name)
-    console.log('Error message:', error.message)
-
     // Handle validation errors
     if (error.name === 'ValidationError') {
       const validationErrors = Object.values(error.errors).map(err => err.message)

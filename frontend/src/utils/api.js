@@ -5,7 +5,7 @@ import {
   validateTankDimensions,
 } from "./tankShapeConfigs"
 
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5050"
+const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000"
 
 const api = axios.create({
   baseURL: baseurl,
@@ -580,7 +580,6 @@ export const deviceApi = {
  */
 function validateTankData(tankData, isUpdate = false) {
   const errors = []
-  const deviceNeedsOffset = getSensorTypesRequiringOffset()
   const validTankShapes = getTankShapeOptions().map((s) => s.value)
 
   if (!isUpdate || tankData.name !== undefined) {

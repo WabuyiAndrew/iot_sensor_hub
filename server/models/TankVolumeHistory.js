@@ -210,6 +210,7 @@ const tankVolumeHistorySchema = new mongoose.Schema(
   {
     timestamps: true,
     collection: "tank_volume_history",
+    suppressReservedKeysWarning: true,
     toJSON: { virtuals: true },
     toObject: { virtuals: true },
   },

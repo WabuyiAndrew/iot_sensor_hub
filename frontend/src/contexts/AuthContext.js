@@ -14,15 +14,13 @@ export const AuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [user, setUser] = useState(null)
   const [loadingAuth, setLoadingAuth] = useState(true)
-  const [lastProfileFetch, setLastProfileFetch] = useState(0)
 
   const isManuallyLoggingOut = useRef(false)
   const profileFetchTimeoutRef = useRef(null)
   const navigate = useNavigate()
   const location = useLocation()
 
-  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5050"
-  const PROFILE_FETCH_THROTTLE = 30000 // Increased to 30 seconds
+  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000"
 
   useEffect(() => {
     // Request interceptor to add auth headers
@@ -31,12 +29,10 @@ export const AuthProvider = ({ children }) => {
         const token = cookies.token
         if (token) {
           config.headers.Authorization = `Bearer ${token}`
-          console.log("[AuthContext - Request Interceptor] Added Authorization header")
         }
         return config
       },
       (error) => {
-        console.error("[AuthContext - Request Interceptor] Error:", error)
         return Promise.reject(error)
       },
     )
@@ -45,19 +41,11 @@ export const AuthProvider = ({ children }) => {
     const responseInterceptor = axiosInstance.interceptors.response.use(
       (response) => response,
       (error) => {
-        console.log(
-          "[AuthContext - Response Interceptor] Error response:",
-          error.response?.status,
-          error.response?.data,
-        )
-
         // Check if the error is an authentication error (401 or 403)
         if (error.response && (error.response.status === 401 || error.response.status === 403)) {
-          console.warn("[AuthContext - Interceptor] Authentication error caught:", error.response.status)
 
           // Only trigger logout logic if not already in a manual logout process
           if (!isManuallyLoggingOut.current) {
-            console.log("[AuthContext - Interceptor] Triggering automatic logout due to auth error.")
             removeCookie("token", { path: "/" })
             setIsAuthenticated(false)
             setUser(null)
@@ -88,50 +76,29 @@ export const AuthProvider = ({ children }) => {
     async (token) => {
       const now = Date.now()
 
-      // Throttle profile fetches
-      if (now - lastProfileFetch < PROFILE_FETCH_THROTTLE) {
-        console.log(
-          `[AuthContext - fetchUserProfile] Throttling profile fetch, ${Math.ceil((PROFILE_FETCH_THROTTLE - (now - lastProfileFetch)) / 1000)}s remaining`,
-        )
-        return user // Return existing user data
-      }
-
-      console.log("[AuthContext - fetchUserProfile] Starting fetch for user profile...")
-
       if (!token) {
-        console.log("[AuthContext - fetchUserProfile] No token provided. Setting user=null, isAuthenticated=false.")
         setUser(null)
         setIsAuthenticated(false)
         setLoadingAuth(false)
         if (!isManuallyLoggingOut.current && isProtectedRoute(location.pathname)) {
-          console.log("[AuthContext - fetchUserProfile] No token and accessing protected route. Redirecting to /login.")
           navigate("/login")
         }
         return null
       }
 
-      setLastProfileFetch(now)
-
       try {
-        console.log("[AuthContext - fetchUserProfile] Making request to profile endpoint...")
-
         const response = await axiosInstance.get(`${baseurl}/api/users/profile`, {
           timeout: 30000, // Increased to 30 seconds due to slow backend
         })
 
-        console.log("[AuthContext - fetchUserProfile] Profile fetch successful. Response data:", response.data)
         const userData = response.data.data || response.data.user || response.data
-        console.log("[AuthContext - fetchUserProfile] Extracted user data:", userData)
 
         setUser(userData)
         setIsAuthenticated(true)
         isManuallyLoggingOut.current = false // Reset on successful authentication
         return userData
       } catch (err) {
-        console.error("[AuthContext - fetchUserProfile] Failed to fetch user profile:", err)
-
         if (err.code === "ECONNABORTED") {
-          console.error("[AuthContext - fetchUserProfile] Request timeout")
           const lastToastTime = localStorage.getItem("lastAuthToast")
           const now = Date.now()
           if (!lastToastTime || now - Number.parseInt(lastToastTime) > 10000) {
@@ -141,7 +108,6 @@ export const AuthProvider = ({ children }) => {
 
           setTimeout(() => {
             if (token && !isManuallyLoggingOut.current) {
-              console.log("[AuthContext] Retrying profile fetch after timeout...")
               fetchUserProfile(token)
             }
           }, 5000)
@@ -166,11 +132,10 @@ export const AuthProvider = ({ children }) => {
 
         return null
       } finally {
-        console.log("[AuthContext - fetchUserProfile] Finished fetch. Setting loadingAuth to false.")
         setLoadingAuth(false)
       }
     },
-    [baseurl, navigate, location.pathname, lastProfileFetch, user],
+    [baseurl, navigate, location.pathname],
   )
 
   useEffect(() => {
@@ -179,11 +144,6 @@ export const AuthProvider = ({ children }) => {
       clearTimeout(profileFetchTimeoutRef.current)
     }
 
-    console.log(
-      "[AuthContext - useEffect] Token in cookies changed or initial load. Current token:",
-      cookies.token ? "exists" : "does not exist",
-    )
-
     if (cookies.token) {
       isManuallyLoggingOut.current = false // Reset if a token is present
 
@@ -191,14 +151,12 @@ export const AuthProvider = ({ children }) => {
         fetchUserProfile(cookies.token)
       }, 200) // Reduced from 500ms to 200ms
     } else {
-      console.log("[AuthContext - useEffect] No token found. Setting auth states directly.")
       setUser(null)
       setIsAuthenticated(false)
       setLoadingAuth(false)
 
       // Only navigate to login if accessing a protected route and not explicitly logging out manually.
       if (!isManuallyLoggingOut.current && isProtectedRoute(location.pathname)) {
-        console.log("[AuthContext - useEffect] No token and accessing protected route. Redirecting to /login.")
         navigate("/login")
       }
     }
@@ -219,9 +177,8 @@ export const AuthProvider = ({ children }) => {
     }
   }, [])
 
-  const login = async (token, rememberMe = false) => {
-    console.log("[AuthContext - login] Attempting to set token and log in. Token:", token ? "exists" : "missing")
-
+  const login = (token, rememberMe = false, userData = null) => {
+    if (!token) throw new Error("A session token is required to sign in.")
     // Set cookie with appropriate expiration
     const cookieOptions = {
       path: "/",
@@ -232,30 +189,16 @@ export const AuthProvider = ({ children }) => {
 
     setCookie("token", token, cookieOptions)
     setIsAuthenticated(true)
+    setUser(userData)
+    setLoadingAuth(false)
     isManuallyLoggingOut.current = false
-
-    setTimeout(async () => {
-      const userData = await fetchUserProfile(token)
-      if (userData) {
-        // Navigate based on user role
-        if (userData.role === "admin") {
-          console.log("[AuthContext - login] Admin user, navigating to /dashboard.")
-          navigate("/dashboard")
-        } else {
-          console.log("[AuthContext - login] Regular user, navigating to /my-dashboard.")
-          navigate("/my-dashboard")
-        }
-      }
-    }, 50) // Reduced from 100ms to 50ms
   }
 
   const logout = () => {
-    console.log("[AuthContext - logout] Logging out user. Clearing states and triggering redirect.")
     isManuallyLoggingOut.current = true
     removeCookie("token", { path: "/" })
     setIsAuthenticated(false)
     setUser(null)
-    setLastProfileFetch(0) // Reset throttle
     localStorage.removeItem("lastAuthToast")
 
     // Clear any pending profile fetch
@@ -267,7 +210,6 @@ export const AuthProvider = ({ children }) => {
   }
 
   if (loadingAuth) {
-    console.log("[AuthContext - Render] Displaying authentication loading state...")
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white">
         <div className="text-center">
@@ -289,8 +231,6 @@ export const AuthProvider = ({ children }) => {
       </div>
     )
   }
-
-  console.log("[AuthContext - Render] Providing context values. isAuthenticated:", isAuthenticated, "User:", user)
 
   return (
     <AuthContext.Provider

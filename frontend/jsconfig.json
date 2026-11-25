@@ -2,6 +2,7 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
+      "@/*": ["src/*"],
       "components/*": ["src/components/*"],
       "hooks/*": ["src/hooks/*"],
       "lib/*": ["src/lib/*"],
@@ -10,7 +11,8 @@
     "jsx": "react",
     "target": "es2017",
     "module": "esnext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
+    "ignoreDeprecations": "6.0",
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
