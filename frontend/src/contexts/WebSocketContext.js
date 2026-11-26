@@ -2,6 +2,7 @@
 
 import { useState, useEffect, createContext, useContext, useRef, useCallback } from "react"
 import { useAuth } from "./AuthContext" // Import the useAuth hook
+import { WEBSOCKET_URL } from "../config/api"
 
 const WebSocketContext = createContext(null)
 
@@ -166,7 +167,7 @@ export const WebSocketProvider = ({ children }) => {
     isAuthenticatedRef.current = false
     setConnectionStatus((prev) => ({ ...prev, status: "connecting" }))
 
-    const wsUrl = process.env.REACT_APP_WEBSOCKET_URL || `ws://localhost:5001`
+    const wsUrl = WEBSOCKET_URL
     console.log("Attempting WebSocket connection to:", wsUrl)
     wsRef.current = new WebSocket(wsUrl)
 

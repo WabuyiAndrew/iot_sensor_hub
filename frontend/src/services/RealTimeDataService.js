@@ -1,14 +1,11 @@
 // src/services/RealTimeDataService.js
-import { API_BASE_URL } from '../../../config/api'; // Adjust path if your config file is elsewhere
+import { API_ROOT, WEBSOCKET_URL } from "../config/api"
 
 class RealTimeDataService {
   constructor() {
     this.socket = null;
     this.subscriptions = {};
     this.pollingIntervals = {};
-    // No direct use of API_BASE_URL here in the constructor,
-    // as it might be evaluated too early during module loading.
-    // It will be used safely within the connect method.
   }
 
   /**
@@ -18,12 +15,9 @@ class RealTimeDataService {
   connect() {
     // Only connect if no socket exists or if the existing one is closed
     if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
-      // Construct the WebSocket URL from the HTTP API base URL
-      // Replace 'http' with 'ws' (or 'https' with 'wss' for secure connections)
-      const wsUrl = API_BASE_URL.replace(/^http/, 'ws');
-      console.log(`Attempting to connect to WebSocket at: ${wsUrl}/ws`);
+      console.log(`Attempting to connect to WebSocket at: ${WEBSOCKET_URL}/ws`);
 
-      this.socket = new WebSocket(`${wsUrl}/ws`);
+      this.socket = new WebSocket(`${WEBSOCKET_URL}/ws`);
 
       this.socket.onopen = () => {
         console.log("WebSocket connection established.");
@@ -110,7 +104,7 @@ class RealTimeDataService {
       // If you need to fetch data via HTTP here, uncomment and implement:
       /*
       try {
-        const response = await fetch(`${API_BASE_URL}/tanks/${tankId}/status`);
+        const response = await fetch(`${API_ROOT}/tanks/${tankId}/status`);
         if (response.ok) {
           const data = await response.json();
           if (this.subscriptions[tankId]?.callback) {

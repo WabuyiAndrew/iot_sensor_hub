@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react"
 import axios from "axios"
+import { API_ORIGIN } from "../config/api"
 
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
 // Parameter descriptions for user comprehension
 const PARAM_LABELS = {
@@ -67,7 +67,7 @@ const getAuthToken = () => {
 const createAxiosInstance = () => {
   const token = getAuthToken()
   return axios.create({
-    baseURL: baseurl,
+    baseURL: API_ORIGIN,
     headers: {
       Authorization: token ? `Bearer ${token}` : "",
     },

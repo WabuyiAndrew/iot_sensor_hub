@@ -31,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { API_ORIGIN, WEBSOCKET_URL } from '../config/api';
 
 function MyDashboardPage() {
   const navigate = useNavigate();
@@ -40,7 +41,6 @@ function MyDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  const baseurl = process.env.REACT_APP_BASE_URL || 'http://localhost:5001';
 
   const dataRef = useRef({
     devices: [],
@@ -110,7 +110,7 @@ function MyDashboardPage() {
 
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
 
-    const wsUrl = process.env.REACT_APP_WEBSOCKET_URL || 'ws://localhost:5001';
+    const wsUrl = WEBSOCKET_URL;
     console.log('Connecting to WebSocket:', wsUrl);
 
     try {
@@ -285,7 +285,7 @@ function MyDashboardPage() {
         console.log('Fetching user profile and assigned devices...');
 
         // Fetch user profile with proper error handling
-        const userRes = await axios.get(`${baseurl}/api/users/profile`, {
+        const userRes = await axios.get(`${API_ORIGIN}/api/users/profile`, {
           headers: { Authorization: `Bearer ${cookies.token}` },
           timeout: 60000,
         });
@@ -301,7 +301,7 @@ function MyDashboardPage() {
           try {
             // Method 1: Try the specific my-devices endpoint
             try {
-              const myDevicesRes = await axios.get(`${baseurl}/api/devices/my-devices`, {
+              const myDevicesRes = await axios.get(`${API_ORIGIN}/api/devices/my-devices`, {
                 headers: { Authorization: `Bearer ${cookies.token}` },
                 timeout: 60000,
               });
@@ -311,7 +311,7 @@ function MyDashboardPage() {
               console.warn('my-devices endpoint failed, trying alternative approach...');
 
               // Method 2: Fetch all devices and filter by user's assigned devices
-              const allDevicesRes = await axios.get(`${baseurl}/api/devices`, {
+              const allDevicesRes = await axios.get(`${API_ORIGIN}/api/devices`, {
                 headers: { Authorization: `Bearer ${cookies.token}` },
                 timeout: 60000,
               });
@@ -336,7 +336,7 @@ function MyDashboardPage() {
             // Method 3: If still no devices, try fetching by user ID parameter
             if (userDevices.length === 0 && userData._id) {
               try {
-                const userSpecificRes = await axios.get(`${baseurl}/api/devices`, {
+                const userSpecificRes = await axios.get(`${API_ORIGIN}/api/devices`, {
                   headers: { Authorization: `Bearer ${cookies.token}` },
                   params: { userId: userData._id },
                   timeout: 60000,
@@ -384,7 +384,7 @@ function MyDashboardPage() {
         try {
           if (userDevices.length > 0) {
             const userDeviceIds = userDevices.map(d => d._id || d.id);
-            const alertsRes = await axios.get(`${baseurl}/api/alerts`, {
+            const alertsRes = await axios.get(`${API_ORIGIN}/api/alerts`, {
               headers: { Authorization: `Bearer ${cookies.token}` },
               params: {
                 limit: 10,
@@ -444,7 +444,7 @@ function MyDashboardPage() {
         setRefreshing(false);
       }
     },
-    [cookies.token, baseurl, userInfo, refreshing],
+    [cookies.token, userInfo, refreshing],
   );
 
   useEffect(() => {

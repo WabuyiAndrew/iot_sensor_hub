@@ -8,6 +8,7 @@ import { useCookies } from "react-cookie"
 import { toast } from "react-hot-toast"
 import UserFormModal from "../components/Content/UserFormModal"
 import { useAuth } from "../contexts/AuthContext"
+import { API_ORIGIN } from "../config/api"
 import {
   Search,
   UserPlus,
@@ -41,11 +42,6 @@ const UsersPage = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false) // Controls visibility of Delete confirmation modal
   const [userToDelete, setUserToDelete] = useState(null) // Stores data of the user being deleted
 
-  // Determine base URL from environment variable for API calls.
-  // Prioritizes NEXT_PUBLIC_BASE_URL for Next.js, then REACT_APP_BASE_URL for Create React App,
-  // falling back to a default localhost URL.
-  const baseurl = process.env.NEXT_PUBLIC_BASE_URL || process.env.REACT_APP_BASE_URL || "http://localhost:5001"
-
   // Get user authentication context
   const { user } = useAuth()
   // Determine if the current user has admin privileges
@@ -78,7 +74,7 @@ const UsersPage = () => {
       setLoading(true)
       setError(null)
       try {
-        const response = await axios.get(`${baseurl}/api/users`, {
+        const response = await axios.get(`${API_ORIGIN}/api/users`, {
           headers: { Authorization: `Bearer ${cookies.token}` },
           params: { search }, // Pass search term as a query parameter
         })
@@ -101,7 +97,7 @@ const UsersPage = () => {
         setLoading(false)
       }
     },
-    [baseurl, cookies.token],
+    [cookies.token],
   )
 
   // Callback function to fetch ONLY unassigned devices
@@ -111,7 +107,7 @@ const UsersPage = () => {
       return
     }
     try {
-      const response = await axios.get(`${baseurl}/api/devices/unassigned`, {
+      const response = await axios.get(`${API_ORIGIN}/api/devices/unassigned`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
       })
       setUnassignedDevices(Array.isArray(response.data.data) ? response.data.data : [])
@@ -122,7 +118,7 @@ const UsersPage = () => {
       setUnassignedDevices([])
       console.error("UsersPage: Error fetching unassigned devices:", err);
     }
-  }, [baseurl, cookies.token, isAdmin])
+  }, [cookies.token, isAdmin])
 
 
   // useEffect hook to fetch data when user or admin status changes
@@ -154,7 +150,7 @@ const UsersPage = () => {
           : [],
       }
       console.log("UsersPage: Submitting new user data:", dataToSend);
-      const response = await axios.post(`${baseurl}/api/users`, dataToSend, {
+      const response = await axios.post(`${API_ORIGIN}/api/users`, dataToSend, {
         headers: { Authorization: `Bearer ${cookies.token}` },
       })
       toast.success(response.data.message || "User added successfully!")
@@ -198,7 +194,7 @@ const UsersPage = () => {
 
     try {
       console.log("UsersPage: Attempting to delete user with ID:", userToDelete._id);
-      const response = await axios.delete(`${baseurl}/api/users/${userToDelete._id}`, {
+      const response = await axios.delete(`${API_ORIGIN}/api/users/${userToDelete._id}`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
       })
       toast.success(response.data.message || "User deleted successfully!")
@@ -219,7 +215,7 @@ const UsersPage = () => {
     setLoading(true)
     setError(null)
     try {
-      const userResponse = await axios.get(`${baseurl}/api/users/${userId}`, {
+      const userResponse = await axios.get(`${API_ORIGIN}/api/users/${userId}`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
       })
       const userToEdit = userResponse.data.data;
@@ -289,7 +285,7 @@ const UsersPage = () => {
           : [],
       }
       console.log("UsersPage: Submitting updated user data for ID:", selectedUser._id, "Data:", dataToSend);
-      const response = await axios.put(`${baseurl}/api/users/${selectedUser._id}`, dataToSend, {
+      const response = await axios.put(`${API_ORIGIN}/api/users/${selectedUser._id}`, dataToSend, {
         headers: { Authorization: `Bearer ${cookies.token}` },
       })
       toast.success(response.data.message || "User updated successfully!")

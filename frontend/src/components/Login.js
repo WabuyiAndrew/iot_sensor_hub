@@ -1,12 +1,12 @@
 ﻿import { useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { ArrowLeft, ArrowRight, CheckCircle, Droplets, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from "lucide-react"
+import { ArrowLeft, ArrowRight, CheckCircle, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from "lucide-react"
 import axios from "axios"
 import { toast } from "react-hot-toast"
 import { useAuth } from "../contexts/AuthContext"
+import PlatformMark from "./PlatformMark"
 import "./Login.css"
-
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
+import { API_ORIGIN } from "../config/api"
 
 export default function Login() {
   const [formData, setFormData] = useState({ emailid: "", password: "" })
@@ -31,7 +31,7 @@ export default function Login() {
 
     try {
       const { data } = await axios.post(
-        `${baseurl}/api/users/login`,
+        `${API_ORIGIN}/api/users/login`,
         { ...formData, rememberMe },
         { withCredentials: true, headers: { "Content-Type": "application/json", Accept: "application/json" } },
       )
@@ -59,7 +59,7 @@ export default function Login() {
 
     try {
       const { data } = await axios.post(
-        `${baseurl}/api/users/forgot-password`,
+        `${API_ORIGIN}/api/users/forgot-password`,
         { email: forgotEmail },
         { withCredentials: true, headers: { "Content-Type": "application/json", Accept: "application/json" } },
       )
@@ -76,25 +76,25 @@ export default function Login() {
 
   return (
     <main className="auth-page">
-      <section className="auth-intro" aria-label="2tume water operations">
-        <Link to="/" className="auth-brand"><span><Droplets size={20} /></span><strong>2tume<small>WATER OPERATIONS</small></strong></Link>
+      <section className="auth-intro" aria-label="2tume connected operations">
+        <Link to="/" className="auth-brand"><span><PlatformMark size={23} /></span><strong>2tume<small>CONNECTED IOT PLATFORM</small></strong></Link>
         <div className="auth-intro-copy">
-          <div className="auth-eyebrow"><i /> WATER ASSET OPERATIONS</div>
-          <h1>Water assets.<br /><em>Under control.</em></h1>
-          <p>A clear operational view for teams responsible for reliable water storage and monitoring.</p>
+          <div className="auth-eyebrow"><i /> CONNECTED OPERATIONS</div>
+          <h1>Connected assets.<br /><em>In clear view.</em></h1>
+          <p>Bring sensor data, device health, alerts, and field context together in one operational workspace.</p>
           <div className="auth-assurance"><ShieldCheck size={17} /><span>Secure, role-based workspace access</span></div>
         </div>
-        <div className="auth-intro-footer">DEVICE HEALTH <i /> TANK MONITORING <i /> ALERT RESPONSE</div>
+        <div className="auth-intro-footer">DEVICE HEALTH <i /> SENSOR DATA <i /> ALERT RESPONSE</div>
       </section>
 
       <section className="auth-main">
         <div className="auth-card">
           <Link to="/" className="auth-home-link"><ArrowLeft size={15} /> Back to home</Link>
           <div className="auth-heading">
-            <div className="auth-mark"><Droplets size={20} /></div>
+            <div className="auth-mark"><PlatformMark size={23} /></div>
             <div className="auth-kicker">2TUME WORKSPACE</div>
             <h2>{showForgotPassword ? "Reset your password" : "Welcome back"}</h2>
-            <p>{showForgotPassword ? "Enter your account email and we’ll send you a reset link." : "Sign in to continue to your monitoring workspace."}</p>
+            <p>{showForgotPassword ? "Enter your account email and we’ll send you a reset link." : "Sign in to your connected operations workspace."}</p>
           </div>
 
           {showForgotPassword ? (
@@ -115,7 +115,7 @@ export default function Login() {
           )}
           <div className="auth-card-footer"><ShieldCheck size={14} /><span>Your account access is protected and scoped to your role.</span></div>
         </div>
-        <footer className="auth-footer"><span>© {new Date().getFullYear()} 2tume</span><span>Water operations, made clearer.</span></footer>
+        <footer className="auth-footer"><span>© {new Date().getFullYear()} 2tume</span><span>Connected operations, made clearer.</span></footer>
       </section>
     </main>
   )

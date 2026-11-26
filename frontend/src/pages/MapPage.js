@@ -7,6 +7,7 @@ import "leaflet/dist/leaflet.css"
 import L from "leaflet"
 import { toast } from "react-hot-toast"
 import { Link } from "react-router-dom"
+import { API_ORIGIN } from "../config/api"
 import {
   MapPin,
   Navigation,
@@ -163,7 +164,6 @@ const MapPage = () => {
   const [lastRefresh, setLastRefresh] = useState(new Date())
   const [cookies] = useCookies(["token"])
 
-  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
   // Get data from context for alerts
   const { userRole, allDevicesSensorData, globalAlerts, userInfo } = useOutletContext()
@@ -201,7 +201,7 @@ const MapPage = () => {
     }
 
     // CRITICAL FIX: Select the correct endpoint based on user role
-    const endpoint = userRole === "admin" ? `${baseurl}/api/devices` : `${baseurl}/api/devices/my-devices`;
+    const endpoint = userRole === "admin" ? `${API_ORIGIN}/api/devices` : `${API_ORIGIN}/api/devices/my-devices`;
 
     try {
       console.log(`[MapPage] Fetching devices from ${endpoint}...`);
@@ -255,7 +255,7 @@ const MapPage = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [baseurl, cookies.token, filterType, filterStatus, searchTerm, loading, userRole]);
+  }, [cookies.token, filterType, filterStatus, searchTerm, loading, userRole]);
 
   // Fetch devices on component mount and when filters change
   useEffect(() => {

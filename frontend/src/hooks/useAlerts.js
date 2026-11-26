@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react"
 import axios from "axios"
+import { API_ORIGIN } from "../config/api"
 
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
 // Parameter descriptions for user comprehension
 const PARAM_LABELS = {
@@ -190,11 +190,11 @@ export function useAlerts(userRole = "admin") {
       let sensorDataRes
 
       if (userRole === "admin") {
-        sensorDataRes = await axios.get(`${baseurl}/api/devices/all-sensor-data`, {
+        sensorDataRes = await axios.get(`${API_ORIGIN}/api/devices/all-sensor-data`, {
           headers: { Authorization: `Bearer ${token}` },
         })
       } else {
-        sensorDataRes = await axios.get(`${baseurl}/api/devices/my-devices-sensor-data`, {
+        sensorDataRes = await axios.get(`${API_ORIGIN}/api/devices/my-devices-sensor-data`, {
           headers: { Authorization: `Bearer ${token}` },
         })
       }

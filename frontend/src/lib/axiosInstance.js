@@ -1,11 +1,12 @@
 import axios from "axios"
+import { API_ORIGIN } from "../config/api"
 
 // Create an Axios instance for API calls with optimized settings
 const axiosInstance = axios.create({
   withCredentials: true,
   timeout: 30000, // 30 second timeout due to slow backend
   maxRedirects: 3,
-  baseURL: process.env.REACT_APP_BASE_URL || "http://localhost:5001",
+  baseURL: API_ORIGIN,
 })
 
 // Request interceptor to add auth headers

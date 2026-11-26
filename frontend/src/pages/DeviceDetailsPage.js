@@ -6,6 +6,7 @@ import { toast } from 'react-hot-toast';
 import { useWebSocket } from '../contexts/WebSocketContext.js';
 import { useSystemMonitoring } from '../hooks/useSystemMonitoring';
 import { Download, TrendingUp, Activity, GaugeIcon, RefreshCw, Wifi, WifiOff, Calendar } from 'lucide-react';
+import { API_ORIGIN } from '../config/api';
 import { Line, Bar } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -262,7 +263,6 @@ const DeviceDetailsPage = () => {
   const [selectedRange, setSelectedRange] = useState("daily");
   const [refreshing, setRefreshing] = useState(false);
   const [cookies] = useCookies(["token"]);
-  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001";
 
   // Custom date range state for month selections
   const [customStartDate, setCustomStartDate] = useState(null);
@@ -325,7 +325,7 @@ const DeviceDetailsPage = () => {
 
     setSensorDataLoading(true);
     try {
-      const response = await axios.get(`${baseurl}/api/devices/sensor-data/latest/${device.serialNumber}`, {
+      const response = await axios.get(`${API_ORIGIN}/api/devices/sensor-data/latest/${device.serialNumber}`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
       });
       if (response.data.success && response.data.data) {
@@ -344,13 +344,13 @@ const DeviceDetailsPage = () => {
     } finally {
       setSensorDataLoading(false);
     }
-  }, [baseurl, cookies.token, device?.serialNumber, device?.type]);
+  }, [cookies.token, device?.serialNumber, device?.type]);
 
   // Fetch device details - matches backend GET /api/devices/:id
   const fetchDeviceDetails = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await axios.get(`${baseurl}/api/devices/${deviceId}`, {
+      const response = await axios.get(`${API_ORIGIN}/api/devices/${deviceId}`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
       });
 
@@ -369,7 +369,7 @@ const DeviceDetailsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [baseurl, cookies.token, deviceId]);
+  }, [cookies.token, deviceId]);
 
   // FIXED: Fetch latest analytics snapshot with device type
   const fetchLatestAnalytics = useCallback(async () => {
@@ -387,7 +387,7 @@ const DeviceDetailsPage = () => {
 
     try {
       // FIXED: Pass device type as query parameter to get correct device-specific data
-      const response = await axios.get(`${baseurl}/api/sensor/latest-analytics/${device.serialNumber}`, {
+      const response = await axios.get(`${API_ORIGIN}/api/sensor/latest-analytics/${device.serialNumber}`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
         params: {
           deviceType: device.type // This ensures the backend returns data specific to this device type
@@ -409,7 +409,7 @@ const DeviceDetailsPage = () => {
       console.log("Trying fallback endpoint with device type...");
       await fetchCurrentSensorData();
     }
-  }, [baseurl, cookies.token, device, fetchCurrentSensorData]);
+  }, [cookies.token, device, fetchCurrentSensorData]);
 
   // FIXED: Enhanced fetchLatestAnalyticsWithDeviceType - more reliable method
   const fetchLatestAnalyticsWithDeviceType = useCallback(async () => {
@@ -425,7 +425,7 @@ const DeviceDetailsPage = () => {
       // Use the historical-range endpoint for today to get latest data with proper device type filtering
       const today = format(new Date(), 'yyyy-MM-dd');
 
-      const response = await axios.get(`${baseurl}/api/sensor/historical-range`, {
+      const response = await axios.get(`${API_ORIGIN}/api/sensor/historical-range`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
         params: {
           deviceType: device.type,
@@ -469,7 +469,7 @@ const DeviceDetailsPage = () => {
     } finally {
       setSensorDataLoading(false);
     }
-  }, [baseurl, cookies.token, device?.type, device?.serialNumber, fetchCurrentSensorData]);
+  }, [cookies.token, device?.type, device?.serialNumber, fetchCurrentSensorData]);
 
   // Handle custom date range changes from MonthSelector
   const handleDateRangeChange = useCallback((startDate, endDate) => {
@@ -492,7 +492,7 @@ const DeviceDetailsPage = () => {
       // Get today's date in YYYY-MM-DD format
       const today = format(new Date(), 'yyyy-MM-dd');
 
-      const response = await axios.get(`${baseurl}/api/sensor/historical-range`, {
+      const response = await axios.get(`${API_ORIGIN}/api/sensor/historical-range`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
         params: {
           deviceType: device.type, // CRITICAL: This ensures device-specific data
@@ -525,7 +525,7 @@ const DeviceDetailsPage = () => {
     } finally {
       setSensorDataLoading(false);
     }
-  }, [baseurl, cookies.token, device?.type, device?.serialNumber]);
+  }, [cookies.token, device?.type, device?.serialNumber]);
 
   // FIXED: Fetch historical analytics with proper device type validation
   const fetchHistoricalAnalytics = useCallback(async () => {
@@ -555,7 +555,7 @@ const DeviceDetailsPage = () => {
         startDate = format(new Date(), 'yyyy-MM-dd');
       }
 
-      const response = await axios.get(`${baseurl}/api/sensor/analytic-data`, {
+      const response = await axios.get(`${API_ORIGIN}/api/sensor/analytic-data`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
         params: {
           deviceType: device.type, // CRITICAL: This ensures device-specific data
@@ -582,7 +582,7 @@ const DeviceDetailsPage = () => {
     } finally {
       setSensorDataLoading(false);
     }
-  }, [baseurl, cookies.token, device?.type, device?.serialNumber, selectedRange, fetchDailyDataViaHistoricalRange]);
+  }, [cookies.token, device?.type, device?.serialNumber, selectedRange, fetchDailyDataViaHistoricalRange]);
 
   // FIXED: Fetch historical range data with improved month support
   const fetchHistoricalRange = useCallback(async () => {
@@ -616,7 +616,7 @@ const DeviceDetailsPage = () => {
 
       console.log(`📊 Using groupBy: ${groupBy} for ${daysDiff} days`);
 
-      const response = await axios.get(`${baseurl}/api/sensor/historical-range`, {
+      const response = await axios.get(`${API_ORIGIN}/api/sensor/historical-range`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
         params: {
           deviceType: device.type, // CRITICAL: This ensures device-specific data
@@ -645,7 +645,7 @@ const DeviceDetailsPage = () => {
     } finally {
       setSensorDataLoading(false);
     }
-  }, [baseurl, cookies.token, device?.type, device?.serialNumber, customStartDate, customEndDate]);
+  }, [cookies.token, device?.type, device?.serialNumber, customStartDate, customEndDate]);
 
   // FIXED: Process analytics data for charts with proper timestamp generation based on custom dates
   const processAnalyticsForCharts = useCallback(

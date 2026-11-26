@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { Zap, Info, CheckCircle } from "lucide-react"
-import { baseurl } from "../App"
+import { API_ORIGIN } from "../config/api"
 
 const DeviceSelector = ({ selectedDevices = [], onDeviceSelect, onDeviceDeselect }) => {
   const [availableDevices, setAvailableDevices] = useState([])
@@ -14,7 +14,7 @@ const DeviceSelector = ({ selectedDevices = [], onDeviceSelect, onDeviceDeselect
 
   const fetchAvailableDevices = async () => {
     try {
-      const response = await fetch(`${baseurl}/api/tank-types/devices/available`, {
+      const response = await fetch(`${API_ORIGIN}/api/tank-types/devices/available`, {
         credentials: "include",
       })
       const result = await response.json()

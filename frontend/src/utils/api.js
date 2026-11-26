@@ -4,11 +4,10 @@ import {
   getSensorTypesRequiringOffset,
   validateTankDimensions,
 } from "./tankShapeConfigs"
-
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
+import { API_ORIGIN } from "../config/api"
 
 const api = axios.create({
-  baseURL: baseurl,
+  baseURL: API_ORIGIN,
   timeout: 30000,
   withCredentials: true, // ✅ Send cookies automatically
   headers: {

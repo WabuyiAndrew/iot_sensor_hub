@@ -42,6 +42,12 @@ export const GlobalAlertsProvider = ({ children }) => {
   const alertProcessingInterval = useRef(null)
   const thresholdCacheRef = useRef(new Map())
   const deviceAnalyticsCache = useRef(new Map())
+  const devicesRef = useRef(devices)
+  const userRef = useRef(user)
+  const isInitializedRef = useRef(isInitialized)
+  const processAlertsRef = useRef(null)
+  const initialProcessingTimeoutRef = useRef(null)
+  const userId = user?._id || user?.id || user?.emailid
 
   // Configuration
   const DEVICE_FETCH_INTERVAL = 10000 //1 and half minutes - fetch device list
@@ -333,7 +339,7 @@ export const GlobalAlertsProvider = ({ children }) => {
     }
   }, [devices, fetchDeviceAnalytics, processDeviceAlerts, isProcessing, isInitialized])
 
-  const fetchDeviceStats = useCallback(async () => {
+  const fetchDeviceStats = useCallback(async (deviceList = devicesRef.current) => {
     try {
       console.log("🔄 [GlobalAlerts] Fetching device statistics...")
       const response = await axiosInstance.get("/api/alerts/device-stats")
@@ -346,48 +352,57 @@ export const GlobalAlertsProvider = ({ children }) => {
       console.error("❌ [GlobalAlerts] Failed to fetch device statistics:", err)
       // Fallback to calculating from devices list
       const fallbackStats = {
-        totalDevices: devices.length,
-        activeDevices: devices.filter((d) => d.status === "active").length,
-        offlineDevices: devices.filter((d) => d.status !== "active").length,
-        devicesMonitored: devices.length,
+        totalDevices: deviceList.length,
+        activeDevices: deviceList.filter((d) => d.status === "active").length,
+        offlineDevices: deviceList.filter((d) => d.status !== "active").length,
+        devicesMonitored: deviceList.length,
       }
       setDeviceStats(fallbackStats)
       return fallbackStats
     }
-  }, [axiosInstance, devices])
+  }, [axiosInstance])
+
+  devicesRef.current = devices
+  userRef.current = user
+  isInitializedRef.current = isInitialized
+  processAlertsRef.current = processAlerts
 
   // Initialize the global alerts system
   const initialize = useCallback(async () => {
     console.log("🚀 [GlobalAlerts] Initializing global alerts system...")
     setLoading(true)
     setError(null)
+    setIsInitialized(false)
+
+    if (initialProcessingTimeoutRef.current) {
+      clearTimeout(initialProcessingTimeoutRef.current)
+    }
 
     try {
-      // Fetch initial data
-      const [devicesList, thresholdMap, deviceStatsData] = await Promise.all([
+      const [devicesList, thresholdMap] = await Promise.all([
         fetchDevices(),
         fetchThresholds(),
-        fetchDeviceStats(), // Added device stats fetching
       ])
+      await fetchDeviceStats(devicesList)
+      setIsInitialized(true)
 
       if (devicesList.length > 0 && thresholdMap.size > 0) {
-        setIsInitialized(true)
         console.log("✅ [GlobalAlerts] Initialization complete")
 
-        // Start initial alert processing
-        setTimeout(() => {
-          processAlerts()
+        initialProcessingTimeoutRef.current = setTimeout(() => {
+          processAlertsRef.current?.()
         }, 2000)
       } else {
-        console.warn("⚠️ [GlobalAlerts] No devices or thresholds found")
+        console.info("[GlobalAlerts] Initialization complete; alert processing is idle until devices and thresholds are configured.")
       }
     } catch (err) {
       console.error("❌ [GlobalAlerts] Initialization failed:", err)
       setError("Failed to initialize alerts system")
+      setIsInitialized(true)
     } finally {
       setLoading(false)
     }
-  }, [fetchDevices, fetchThresholds, fetchDeviceStats, processAlerts])
+  }, [fetchDevices, fetchThresholds, fetchDeviceStats])
 
   // Alert management functions
   const acknowledgeAlert = useCallback(
@@ -459,97 +474,77 @@ export const GlobalAlertsProvider = ({ children }) => {
     return alerts.filter((alert) => userDeviceIds.includes(alert.deviceId))
   }, [])
 
-  // Setup intervals and WebSocket subscriptions
   useEffect(() => {
-    if (!user || !isConnected) return
+    if (!userId) {
+      setAlerts([])
+      setDevices([])
+      setThresholds([])
+      setLoading(false)
+      setError(null)
+      setIsInitialized(false)
+      return
+    }
 
-    console.log("🔧 [GlobalAlerts] Setting up intervals and subscriptions")
-
-    // Initialize the system
     initialize()
+  }, [userId, initialize])
 
-    // Setup device fetching interval
+  useEffect(() => {
+    if (!userId) return
+
     deviceFetchInterval.current = setInterval(() => {
       console.log("🔄 [GlobalAlerts] Periodic device list refresh")
       fetchDevices()
-      fetchDeviceStats() // Also refresh device stats periodically
+      fetchDeviceStats()
     }, DEVICE_FETCH_INTERVAL)
 
-    // Setup alert processing interval
     alertProcessingInterval.current = setInterval(() => {
-      if (isInitialized) {
+      if (isInitializedRef.current) {
         console.log("🔄 [GlobalAlerts] Periodic alert processing")
-        processAlerts()
+        processAlertsRef.current?.()
       }
     }, ALERT_PROCESSING_INTERVAL)
 
-    // WebSocket subscription for real-time updates
+    return () => {
+      if (deviceFetchInterval.current) clearInterval(deviceFetchInterval.current)
+      if (alertProcessingInterval.current) clearInterval(alertProcessingInterval.current)
+    }
+  }, [userId, fetchDevices, fetchDeviceStats])
+
+  useEffect(() => {
+    if (!userId || !isConnected) return
+
     const unsubscribe = subscribe((message) => {
       if (message.type === "sensor-data" || message.type === "device-status") {
-        // Clear analytics cache for updated device
         const deviceId = message.data?.deviceId
         if (deviceId) {
-          const device = devices.find((d) => d._id === deviceId || d.id === deviceId)
+          const device = devicesRef.current.find((item) => item._id === deviceId || item.id === deviceId)
           if (device) {
-            const cacheKey = `analytics_${device.serialNumber}`
-            deviceAnalyticsCache.current.delete(cacheKey)
-            console.log(`🧹 [GlobalAlerts] Cleared analytics cache for ${device.serialNumber}`)
+            deviceAnalyticsCache.current.delete(`analytics_${device.serialNumber}`)
           }
         }
       }
 
       if (message.type === "system-alert" && message.payload) {
-        console.log("🚨 [GlobalAlerts] Received real-time alert:", message.payload)
+        const currentUser = userRef.current
+        const canAccessAlert =
+          currentUser?.role === "admin" ||
+          currentUser?.devices?.some((device) => (device._id || device.id || device) === message.payload.deviceId)
 
-        // Apply user-based filtering
-        const shouldShowAlert =
-          user?.role === "admin" || user?.devices?.some((d) => (d._id || d.id || d) === message.payload.deviceId)
-
-        if (!shouldShowAlert) {
-          console.log(
-            `[GlobalAlerts] Filtering out real-time alert for device ${message.payload.deviceId} - not assigned to user`,
-          )
-          return
-        }
+        if (!canAccessAlert) return
 
         setAlerts((prevAlerts) => {
-          // Check if alert already exists
           const existingIndex = prevAlerts.findIndex((alert) => alert.id === message.payload.id)
-          if (existingIndex !== -1) {
-            // Update existing alert
-            const updatedAlerts = [...prevAlerts]
-            updatedAlerts[existingIndex] = { ...updatedAlerts[existingIndex], ...message.payload }
-            return updatedAlerts
-          } else {
-            // Add new alert
-            return [message.payload, ...prevAlerts]
-          }
+          if (existingIndex === -1) return [message.payload, ...prevAlerts]
+
+          const updatedAlerts = [...prevAlerts]
+          updatedAlerts[existingIndex] = { ...updatedAlerts[existingIndex], ...message.payload }
+          return updatedAlerts
         })
       }
     })
 
-    return () => {
-      console.log("🧹 [GlobalAlerts] Cleaning up intervals and subscriptions")
-      if (deviceFetchInterval.current) {
-        clearInterval(deviceFetchInterval.current)
-      }
-      if (alertProcessingInterval.current) {
-        clearInterval(alertProcessingInterval.current)
-      }
-      unsubscribe()
-    }
-  }, [
-    user,
-    isConnected,
-    initialize,
-    fetchDevices,
-    fetchDeviceStats, // Added fetchDeviceStats dependency
-    processAlerts,
-    subscribe,
-    devices,
-    isInitialized,
-    filterAlertsForUser,
-  ])
+    return unsubscribe
+  }, [userId, isConnected, subscribe])
 
   const refreshAlerts = useCallback(async () => {
     console.log("🔄 [GlobalAlerts] Manual refresh requested")

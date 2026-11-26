@@ -1,215 +1,159 @@
-"use client"
-
-import { useState, useEffect } from "react"
-import { useParams, Link } from "react-router-dom"
-import { Calendar, User, ArrowLeft, Tag, Clock, Eye } from "lucide-react"
-// import { baseurl } from "../App" // Removed this line
-import { useAuth } from "../contexts/AuthContext" // Replaced with this line
-import React from "react"
+import { useEffect, useState } from "react"
+import type { ReactNode } from "react"
+import { Link, useParams } from "react-router-dom"
+import { ArrowLeft, CalendarDays, Clock3, Eye, Tag, UserRound } from "lucide-react"
+import { useAuth } from "../contexts/AuthContext"
+import { PublicSiteFooter, PublicSiteHeader } from "./PublicSiteChrome"
+import LoadingSpinner from "./LoadingSpinner"
+import "./BlogPages.css"
 
 interface BlogPostData {
-  _id: string
-  title: string
-  slug: string
-  author: string
-  category: string
-  excerpt: string
-  content: string
-  publishDate: string
-  views: number
-  readTime: number
-  createdBy: {
-    name?: string
-    emailid: string
-  }
+  _id: string
+  title: string
+  slug: string
+  author?: string
+  category?: string
+  excerpt?: string
+  content: string
+  publishDate?: string
+  views?: number
+  readTime?: number
+}
+
+function formatDate(value?: string) {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
+    : "Recently"
+}
+
+function formatContent(content: string) {
+  const elements: ReactNode[] = []
+  let listItems: string[] = []
+
+  const flushList = () => {
+    if (!listItems.length) return
+    elements.push(
+      <ul key={`list-${elements.length}`}>
+        {listItems.map((item, index) => <li key={index}>{item}</li>)}
+      </ul>,
+    )
+    listItems = []
+  }
+
+  content.split(/\r?\n/).forEach((line) => {
+    if (line.startsWith("- ")) {
+      listItems.push(line.slice(2))
+      return
+    }
+
+    flushList()
+    if (!line.trim()) return
+
+    if (line.startsWith("### ")) {
+      elements.push(<h3 key={elements.length}>{line.slice(4)}</h3>)
+    } else if (line.startsWith("## ")) {
+      elements.push(<h2 key={elements.length}>{line.slice(3)}</h2>)
+    } else if (line.startsWith("# ")) {
+      elements.push(<h1 key={elements.length}>{line.slice(2)}</h1>)
+    } else if (line.startsWith("**") && line.endsWith("**")) {
+      elements.push(<p key={elements.length}><strong>{line.slice(2, -2)}</strong></p>)
+    } else {
+      elements.push(<p key={elements.length}>{line}</p>)
+    }
+  })
+
+  flushList()
+  return elements
 }
 
 export default function BlogPost() {
-  const { slug } = useParams<{ slug: string }>()
-const [post, setPost] = useState<BlogPostData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const { axiosInstance } = useAuth() // Added this line to get the axios instance
+  const { slug } = useParams<{ slug: string }>()
+  const [post, setPost] = useState<BlogPostData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const { axiosInstance } = useAuth()
 
-  useEffect(() => {
-    if (slug) {
-      loadPost()
-    }
-  }, [slug, axiosInstance]) // Added axiosInstance to the dependency array
+  useEffect(() => {
+    if (!slug) {
+      setError("This field note could not be found.")
+      setLoading(false)
+      return
+    }
 
-  const loadPost = async () => {
-    try {
-      setLoading(true)
-      // Use axiosInstance for the API call
-      const response = await axiosInstance.get(`/api/blog/slug/${slug}`)
+    let active = true
+    setLoading(true)
+    setError(null)
+    axiosInstance
+      .get(`/api/blog/slug/${encodeURIComponent(slug)}`)
+      .then((response) => {
+        if (!active) return
+        if (response.data.success && response.data.data) setPost(response.data.data)
+        else setError("This field note could not be found.")
+      })
+      .catch((requestError) => {
+        console.error("Failed to load blog post:", requestError)
+        if (active) {
+          setError(
+            requestError.response?.status === 404
+              ? "This field note could not be found."
+              : "We couldn't load this field note. Please try again in a moment.",
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
 
-      if (response.data.success) {
-        setPost(response.data.data)
-      } else {
-        setError("Post not found")
-      }
-    } catch (error: any) {
-      console.error("Failed to load post:", error)
-      if (error.response?.status === 404) {
-        setError("Post not found")
-      } else {
-        setError("Failed to load post")
-      }
-    } finally {
-      setLoading(false)
-    }
-  }
+    return () => {
+      active = false
+    }
+  }, [slug, axiosInstance])
 
-  // Simple markdown-like formatting
-  const formatContent = (content: string) => {
-    return content.split("\n").map((line, index) => {
-      if (line.startsWith("# ")) {
-        return (
-          <h1 key={index} className="text-3xl font-bold text-gray-900 mt-8 mb-4">
-            {line.slice(2)}
-          </h1>
-        )
-      }
-      if (line.startsWith("## ")) {
-        return (
-          <h2 key={index} className="text-2xl font-bold text-gray-900 mt-6 mb-3">
-            {line.slice(3)}
-          </h2>
-        )
-      }
-      if (line.startsWith("### ")) {
-        return (
-          <h3 key={index} className="text-xl font-bold text-gray-900 mt-4 mb-2">
-            {line.slice(4)}
-          </h3>
-        )
-      }
-      if (line.startsWith("- ")) {
-        return (
-          <li key={index} className="ml-4 mb-1">
-            {line.slice(2)}
-          </li>
-        )
-      }
-      if (line.trim() === "") {
-        return <br key={index} />
-      }
-      if (line.startsWith("**") && line.endsWith("**")) {
-        return (
-          <p key={index} className="font-bold mb-4">
-            {line.slice(2, -2)}
-          </p>
-        )
-      }
-      return (
-        <p key={index} className="mb-4 leading-relaxed">
-          {line}
-        </p>
-      )
-    })
-  }
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-blue-200 rounded-full animate-spin border-t-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading blog post...</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (error || !post) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-4">Post Not Found</h1>
-          <p className="text-gray-600 mb-6">{error || "The blog post you're looking for doesn't exist."}</p>
-          <Link
-            to="/blog"
-            className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Blog
-          </Link>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
-      <div className="max-w-4xl mx-auto px-4 py-8">
-        {/* Back Button */}
-        <Link
-          to="/blog"
-          className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 mb-8 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Blog
-        </Link>
-
-        {/* Article */}
-        <article className="bg-white rounded-2xl shadow-lg overflow-hidden">
-          <div className="p-8">
-            {/* Header */}
-            <header className="mb-8">
-              <div className="flex items-center gap-4 mb-4">
-                <span className="px-3 py-1 bg-blue-100 text-blue-800 text-sm font-medium rounded-full flex items-center gap-1">
-                  <Tag className="w-3 h-3" />
-                  {post.category}
-                </span>
-              </div>
-
-              <h1 className="text-4xl font-bold text-gray-900 mb-4 leading-tight">{post.title}</h1>
-
-              <p className="text-xl text-gray-600 mb-6">{post.excerpt}</p>
-
-              <div className="flex items-center gap-6 text-sm text-gray-500 border-b border-gray-200 pb-6">
-                <div className="flex items-center gap-2">
-                  <User className="w-4 h-4" />
-                  <span>{post.author}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4" />
-                  <span>
-                    {new Date(post.publishDate).toLocaleDateString("en-US", {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4" />
-                  <span>{post.readTime} min read</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Eye className="w-4 h-4" />
-                  <span>{post.views} views</span>
-                </div>
-              </div>
-            </header>
-
-            {/* Content */}
-            <div className="prose prose-lg max-w-none">
-              <div className="text-gray-800 leading-relaxed">{formatContent(post.content)}</div>
-            </div>
-          </div>
-        </article>
-
-        {/* Back to Blog */}
-        <div className="mt-8 text-center">
-          <Link
-            to="/blog"
-            className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to All Posts
-          </Link>
-        </div>
-      </div>
-    </div>
-  )
+  return (
+    <div className="site-page public-blog-page">
+      <PublicSiteHeader />
+      <main>
+        {loading ? (
+          <LoadingSpinner message="Loading field note..." />
+        ) : error || !post ? (
+          <section className="blog-article-wrap">
+            <div className="site-container">
+              <div className="blog-empty-state" role="status">
+                <div>
+                  <h2>Field note unavailable</h2>
+                  <p>{error || "This field note could not be found."}</p>
+                  <Link to="/blog" className="blog-primary-link"><ArrowLeft size={14} /> Back to insights</Link>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <section className="blog-article-wrap">
+            <div className="site-container">
+              <Link to="/blog" className="blog-back-link"><ArrowLeft size={14} /> All insights</Link>
+              <article className="blog-article">
+                <header className="blog-article-header">
+                  <div className="blog-category"><Tag size={12} /> {post.category || "Field note"}</div>
+                  <h1 className="blog-article-title">{post.title}</h1>
+                  {post.excerpt && <p className="blog-article-excerpt">{post.excerpt}</p>}
+                  <div className="blog-article-meta">
+                    <span><UserRound size={14} /> {post.author || "2tume team"}</span>
+                    <span><CalendarDays size={14} /> {formatDate(post.publishDate)}</span>
+                    <span><Clock3 size={14} /> {post.readTime || 4} min read</span>
+                    <span><Eye size={14} /> {post.views || 0} views</span>
+                  </div>
+                </header>
+                <div className="blog-article-body">{formatContent(post.content || "")}</div>
+                <footer className="blog-article-footer">
+                  <Link to="/blog" className="blog-primary-link"><ArrowLeft size={14} /> Back to all insights</Link>
+                </footer>
+              </article>
+            </div>
+          </section>
+        )}
+      </main>
+      <PublicSiteFooter />
+    </div>
+  )
 }

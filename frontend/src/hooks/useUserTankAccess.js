@@ -1,7 +1,6 @@
 // src/hooks/useUserTankAccess.js
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../contexts/AuthContext";
-import { baseurl } from "../App"; // Assuming baseurl is exported from App.js
 
 export const useUserTankAccess = (userInfo) => {
   const { isAuthenticated, axiosInstance } = useAuth();
@@ -34,7 +33,7 @@ export const useUserTankAccess = (userInfo) => {
     setTankAccessLoading(true);
     try {
       // Query backend for accessible tanks
-      const response = await axiosInstance.get(`${baseurl}/api/tank-types/user/accessible`);
+      const response = await axiosInstance.get("/api/tank-types/user/accessible");
 
       if (response.data && response.data.success && Array.isArray(response.data.data)) {
         // User has access if they have at least one accessible tank
@@ -68,7 +67,7 @@ export const useUserTankAccess = (userInfo) => {
     } finally {
       setTankAccessLoading(false);
     }
-  }, [isAuthenticated, userInfo, axiosInstance, isDeviceTypeTankCompatible, baseurl]);
+  }, [isAuthenticated, userInfo, axiosInstance, isDeviceTypeTankCompatible]);
 
   useEffect(() => {
     checkTankAccess();

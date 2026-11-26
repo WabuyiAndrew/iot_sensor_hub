@@ -3,8 +3,7 @@
 // src/hooks/useGlobalAlerts.js
 import { useState, useEffect, useCallback } from "react"
 import { useAuth } from "../contexts/AuthContext"
-import { useWebSocket } from "../App" // Assuming useWebSocket is exported from App.js
-import { baseurl } from "../App"
+import { useWebSocket } from "../contexts/WebSocketContext"
 import { toast } from "react-hot-toast"
 
 export const useGlobalAlerts = (userInfo) => {
@@ -18,7 +17,7 @@ export const useGlobalAlerts = (userInfo) => {
       return
     }
     try {
-      const response = await axiosInstance.get(`${baseurl}/api/alerts`, {
+      const response = await axiosInstance.get("/api/alerts", {
         params: {
           limit: 100, // Fetch a reasonable number of recent active alerts
           status: "active", // Only active alerts
@@ -32,7 +31,7 @@ export const useGlobalAlerts = (userInfo) => {
       console.error("[useGlobalAlerts] Error fetching alerts:", error)
       setGlobalAlerts([])
     }
-  }, [isAuthenticated, userInfo, axiosInstance, baseurl])
+  }, [isAuthenticated, userInfo, axiosInstance])
 
   useEffect(() => {
     fetchAlerts() // Initial fetch

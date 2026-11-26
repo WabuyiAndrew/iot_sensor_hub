@@ -30,8 +30,8 @@ import {
 } from "lucide-react"
 import { Link, useOutletContext } from "react-router-dom"
 import { toast } from "react-hot-toast"
+import { API_ORIGIN } from "../config/api"
 
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
 const deviceTypeMap = {
   "Air Quality": "air_quality",
@@ -169,7 +169,7 @@ function DevicePage() {
   //     setLoading(true)
   //     setError(null)
   //     try {
-  //       const response = await axios.get(`${baseurl}/api/devices`, {
+  //       const response = await axios.get(`${API_ORIGIN}/api/devices`, {
   //         headers: {
   //           Authorization: `Bearer ${cookies.token}`,
   //         },
@@ -215,7 +215,7 @@ function DevicePage() {
       setError(null);
 
       // Determine the API endpoint based on the user's role
-      const endpoint = userRole === "admin" ? `${baseurl}/api/devices` : `${baseurl}/api/devices/my-devices`;
+      const endpoint = userRole === "admin" ? `${API_ORIGIN}/api/devices` : `${API_ORIGIN}/api/devices/my-devices`;
 
       try {
         const response = await axios.get(endpoint, {
@@ -405,7 +405,7 @@ function DevicePage() {
 
     setIsDeleting(true)
     try {
-      await axios.delete(`${baseurl}/api/devices/${deviceToDeleteId}`, {
+      await axios.delete(`${API_ORIGIN}/api/devices/${deviceToDeleteId}`, {
         headers: {
           Authorization: `Bearer ${cookies.token}`,
         },
@@ -460,14 +460,14 @@ function DevicePage() {
 
     try {
       if (currentDevice) {
-        await axios.put(`${baseurl}/api/devices/${currentDevice._id}`, dataToSend, {
+        await axios.put(`${API_ORIGIN}/api/devices/${currentDevice._id}`, dataToSend, {
           headers: {
             Authorization: `Bearer ${cookies.token}`,
           },
         })
         toast.success(`Device "${dataToSend.name}" updated successfully!`)
       } else {
-        await axios.post(`${baseurl}/api/devices`, dataToSend, {
+        await axios.post(`${API_ORIGIN}/api/devices`, dataToSend, {
           headers: {
             Authorization: `Bearer ${cookies.token}`,
           },
@@ -493,7 +493,7 @@ function DevicePage() {
 
       try {
         // Use the correct endpoint with query parameters
-        const response = await axios.get(`${baseurl}/api/sensor/analytic-data`, {
+        const response = await axios.get(`${API_ORIGIN}/api/sensor/analytic-data`, {
           headers: { Authorization: `Bearer ${cookies.token}` },
           params: {
             deviceType: device.type || "unknown",
@@ -511,7 +511,7 @@ function DevicePage() {
       }
       return null
     },
-    [baseurl, cookies.token],
+    [cookies.token],
   )
 
   const filteredAndSortedDevices = (Array.isArray(devices) ? devices : [])

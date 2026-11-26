@@ -6,6 +6,7 @@ import { useNavigate, useLocation } from "react-router-dom"
 import axiosInstance from "../lib/axiosInstance"
 import { toast } from "react-hot-toast"
 import { isProtectedRoute } from "../lib/utils"
+import { API_ORIGIN } from "../config/api"
 
 const AuthContext = createContext(null)
 
@@ -19,8 +20,6 @@ export const AuthProvider = ({ children }) => {
   const profileFetchTimeoutRef = useRef(null)
   const navigate = useNavigate()
   const location = useLocation()
-
-  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
   useEffect(() => {
     // Request interceptor to add auth headers
@@ -87,7 +86,7 @@ export const AuthProvider = ({ children }) => {
       }
 
       try {
-        const response = await axiosInstance.get(`${baseurl}/api/users/profile`, {
+        const response = await axiosInstance.get(`${API_ORIGIN}/api/users/profile`, {
           timeout: 30000, // Increased to 30 seconds due to slow backend
         })
 
@@ -135,7 +134,7 @@ export const AuthProvider = ({ children }) => {
         setLoadingAuth(false)
       }
     },
-    [baseurl, navigate, location.pathname],
+    [navigate, location.pathname],
   )
 
   useEffect(() => {

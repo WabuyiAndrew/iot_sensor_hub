@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import { useCookies } from "react-cookie";
 import AlertBellDropdown from "./AlertBellDropdown";
+import { API_ORIGIN } from "../config/api";
 
 // Reuse your alert logic!
 function generateAlertsFromAllDevices(allDevicesSensorData) {
@@ -45,13 +46,13 @@ export default function UserDeviceAlerts() {
             setLoading(true);
             try {
                 // 1. Get user's assigned devices
-                const userRes = await axios.get('/api/users/me', {
+                const userRes = await axios.get(`${API_ORIGIN}/api/users/me`, {
                     headers: { Authorization: `Bearer ${cookies.token}` }
                 });
                 const userDevices = userRes.data.devices || [];
 
                 // 2. Fetch all devices' sensor data
-                const sensorRes = await axios.get('/api/devices/all-sensor-data', {
+                const sensorRes = await axios.get(`${API_ORIGIN}/api/devices/all-sensor-data`, {
                     headers: { Authorization: `Bearer ${cookies.token}` }
                 });
 

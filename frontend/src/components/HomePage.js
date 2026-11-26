@@ -8,6 +8,7 @@ import { useSystemMonitoring } from "../hooks/useSystemMonitoring"
 import useLogout from "../hooks/useLogout"
 import { SearchProvider, useSearch } from "../contexts/SearchContext"
 import OperationsShell from "./OperationsShell"
+import SiteLoader from "./SiteLoader"
 import { useAuth } from "../contexts/AuthContext"
 import OfflineIndicator from "./OfflineIndicator"
 import {
@@ -24,7 +25,6 @@ import {
   LogOut,
   User,
   Edit3,
-  Sparkles,
   X,
   Bell,
   FileText,
@@ -312,36 +312,14 @@ function HomePageContent() {
   // Show loading spinner only if authentication is in progress, not if real-time data is loading
   if (loadingAuth || !isAuthenticated || !authUser) {
     return (
-      <div className="flex items-center justify-center h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950">
-        <div className="text-center">
-          <div className="relative">
-            <div className="w-20 h-20 border-4 border-blue-200 dark:border-blue-800 rounded-full animate-spin border-t-blue-600 dark:border-t-blue-400 mx-auto mb-6"></div>
-            <Sparkles
-              className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-blue-600 dark:text-blue-400 animate-pulse"
-              size={24}
-            />
-          </div>
-          <p className="text-xl font-semibold text-gray-700 dark:text-gray-300 mb-2">Loading IoT Dashboard</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Authenticating user...</p>
-
-          {/* Connection status indicators */}
-          <div className="mt-4 space-y-2">
-            {userConnected && (
-              <div className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400">
-                <Wifi className="w-4 h-4" />
-                <span className="text-sm">WebSocket Connected</span>
-              </div>
-            )}
-
-            {userError && (
-              <div className="flex items-center justify-center gap-2 text-orange-600 dark:text-orange-400">
-                <AlertTriangle className="w-4 h-4" />
-                <span className="text-sm">Connection Issues</span>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <SiteLoader
+        variant="fullscreen"
+        message="Loading IoT platform..."
+        caption="Authenticating and preparing your workspace"
+      >
+        {userConnected && <span className="text-green-600 dark:text-green-400"><Wifi size={16} /> WebSocket connected</span>}
+        {userError && <span className="text-orange-600 dark:text-orange-400"><AlertTriangle size={16} /> Connection issues</span>}
+      </SiteLoader>
     )
   }
 

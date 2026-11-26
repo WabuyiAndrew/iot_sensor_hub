@@ -1,21 +1,22 @@
 ﻿import React from "react"
-import { Activity, ChevronRight, HardDrive, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, UserCircle, Wifi, X } from "lucide-react"
+import { ChevronRight, HardDrive, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, UserCircle, Wifi, X } from "lucide-react"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
+import PlatformMark from "./PlatformMark"
 import "./OperationsShell.css"
 
-const TITLES = { "/dashboard": "Fleet overview", "/my-dashboard": "My workspace", "/devices": "Devices", "/users": "Team members", "/alerts": "Alerts", "/map": "Live map", "/tanks": "Tank monitoring", "/admin/blog": "Knowledge base", "/changepassword": "Account security" }
+const TITLES = { "/dashboard": "Fleet overview", "/my-dashboard": "My workspace", "/devices": "Devices", "/users": "Team members", "/alerts": "Alerts", "/map": "Live map", "/tanks": "Asset types", "/admin/blog": "Knowledge base", "/changepassword": "Account security" }
 
 export default function OperationsShell({ open, setOpen, darkMode, toggleDarkMode, authUser, logout, globalSearchTerm, setGlobalSearchTerm, dropdownOpen, setDropdownOpen, systemHealth, systemConnected, isUsingRealtime, systemError, isHealthy, isDegraded, isUnhealthy, userCanViewTanks, tankAccessLoading, tankAccessError, processedGlobalAlerts, alertsError, userError, filteredSidebarItems }) {
   const location = useLocation()
   const navigate = useNavigate()
   const title = TITLES[location.pathname] || (location.pathname.startsWith("/devices/") ? "Device details" : location.pathname.startsWith("/tank-details/") ? "Tank details" : "Operations")
   const activePath = (path) => path === "/devices" ? location.pathname.startsWith("/devices") : path === "/tanks" ? location.pathname.startsWith("/tanks") || location.pathname.startsWith("/tank-details") : location.pathname === path
-  const labels = { "Admin Dashboard": "Overview", "My Dashboard": "Overview", "Tank Types": "Tanks", "Blog Admin": "Knowledge base" }
+  const labels = { "Admin Dashboard": "Overview", "My Dashboard": "Overview", "Tank Types": "Asset types", "Blog Admin": "Knowledge base" }
 
   return <div className={`ops-app ${darkMode ? "dark" : ""}`}>
     <aside className={`ops-sidebar ${open ? "" : "ops-sidebar-collapsed"}`}>
-      <div className="ops-brand"><div className="ops-brand-mark"><Activity size={19} strokeWidth={2.6} /></div>{open && <div className="ops-brand-name">2tume<small>WATER OPERATIONS</small></div>}<button className="ops-icon-button ops-collapse" onClick={() => setOpen(!open)} aria-label="Toggle navigation">{open ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}</button></div>
-      {open && <div className="ops-workspace"><div className="ops-workspace-icon">{(authUser?.fullName || authUser?.username || "W").charAt(0).toUpperCase()}</div><div><strong>Water operations</strong><span>Production workspace</span></div><ChevronRight size={15} /></div>}
+      <div className="ops-brand"><div className="ops-brand-mark"><PlatformMark size={24} /></div>{open && <div className="ops-brand-name">2tume<small>CONNECTED IOT PLATFORM</small></div>}<button className="ops-icon-button ops-collapse" onClick={() => setOpen(!open)} aria-label="Toggle navigation">{open ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}</button></div>
+      {open && <div className="ops-workspace"><div className="ops-workspace-icon">{(authUser?.fullName || authUser?.username || "U").charAt(0).toUpperCase()}</div><div><strong>IoT operations</strong><span>Production workspace</span></div><ChevronRight size={15} /></div>}
       {open && <div className="ops-nav-label">WORKSPACE</div>}
       <nav className="ops-nav">{filteredSidebarItems.map(item => <button key={item.path} className={`ops-nav-item ${activePath(item.path) ? "active" : ""}`} title={!open ? item.name : undefined} onClick={() => navigate(item.path)}><span className="ops-nav-icon">{item.icon}</span>{open && <span className="ops-nav-text">{labels[item.name] || item.name}</span>}</button>)}</nav>
       {open && <div className="ops-sidebar-bottom"><div className="ops-connection"><span className={`ops-live-dot ${systemConnected ? "live" : ""}`} /><div><strong>{systemConnected ? "Connected" : "Reconnecting"}</strong><span>Telemetry stream</span></div><Wifi size={15} /></div><div className="ops-user"><div className="ops-avatar">{(authUser?.fullName || authUser?.username || "U").charAt(0).toUpperCase()}</div><div className="ops-user-text"><strong>{authUser?.fullName || authUser?.username || authUser?.emailid}</strong><span>{authUser?.role} account</span></div><button onClick={logout} className="ops-icon-button" title="Sign out"><LogOut size={17} /></button></div></div>}

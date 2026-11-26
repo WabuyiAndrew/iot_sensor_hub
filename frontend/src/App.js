@@ -7,6 +7,7 @@ import { CookiesProvider } from "react-cookie"
 import { Toaster } from "react-hot-toast"
 
 // Context Providers
+import ErrorBoundary from "./components/ErrorBoundary"
 import { PageContextProvider } from "./store/PageContext.js"
 import { AuthProvider } from "./contexts/AuthContext"
 import { WebSocketProvider } from "./contexts/WebSocketContext.js"
@@ -39,9 +40,6 @@ import TankTypeManagementPage from "./pages/TankTypeManagementPage.js"
 import TankDetailsPage from "./pages/TankDetailsPage.js"
 import AlertsPage from "./pages/AlertsPage.js"
 // import SystemMonitoringPage from "./pages/SystemMonitoringPage.js"
-
-// The baseurl is no longer needed here as it's managed by AuthContext.
-// export const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
 function RoutesWithAnimation() {
   const location = useLocation()
@@ -163,21 +161,23 @@ function RoutesWithAnimation() {
 
 function App() {
   return (
-    <PageContextProvider>
-      <BrowserRouter>
-        <CookiesProvider>
-          <AuthProvider>
-            <WebSocketProvider>
-              <GlobalAlertsProvider>
-                <ToastProvider>
-                  <RoutesWithAnimation />
-                </ToastProvider>
-              </GlobalAlertsProvider>
-            </WebSocketProvider>
-          </AuthProvider>
-        </CookiesProvider>
-      </BrowserRouter>
-    </PageContextProvider>
+    <ErrorBoundary>
+      <PageContextProvider>
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <CookiesProvider>
+            <AuthProvider>
+              <WebSocketProvider>
+                <GlobalAlertsProvider>
+                  <ToastProvider>
+                    <RoutesWithAnimation />
+                  </ToastProvider>
+                </GlobalAlertsProvider>
+              </WebSocketProvider>
+            </AuthProvider>
+          </CookiesProvider>
+        </BrowserRouter>
+      </PageContextProvider>
+    </ErrorBoundary>
   )
 }
 

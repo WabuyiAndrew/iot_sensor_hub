@@ -7,8 +7,9 @@ import { Plus, Edit, Trash2, Save, Calendar, User, Tag, FileText, Download, Star
 import axios from "axios"
 import { useCookies } from "react-cookie"
 import toast from "react-hot-toast"
-
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
+import { API_ORIGIN } from "../config/api"
+import LoadingSpinner from "./LoadingSpinner"
+import "./BlogPages.css"
 
 interface BlogPost {
   _id: string
@@ -65,7 +66,7 @@ export default function BlogAdminPage() {
   const loadPosts = async () => {
     try {
       setLoading(true)
-      const response = await axios.get(`${baseurl}/api/blog`, {
+      const response = await axios.get(`${API_ORIGIN}/api/blog`, {
         headers: {
           Authorization: `Bearer ${cookies.token}`,
         },
@@ -84,7 +85,7 @@ export default function BlogAdminPage() {
 
   const loadStats = async () => {
     try {
-      const response = await axios.get(`${baseurl}/api/blog/stats`, {
+      const response = await axios.get(`${API_ORIGIN}/api/blog/stats`, {
         headers: {
           Authorization: `Bearer ${cookies.token}`,
         },
@@ -156,14 +157,14 @@ export default function BlogAdminPage() {
 
       let response
       if (editingPost) {
-        response = await axios.put(`${baseurl}/api/blog/${editingPost}`, submitData, {
+        response = await axios.put(`${API_ORIGIN}/api/blog/${editingPost}`, submitData, {
           headers: {
             Authorization: `Bearer ${cookies.token}`,
             "Content-Type": "application/json",
           },
         })
       } else {
-        response = await axios.post(`${baseurl}/api/blog`, submitData, {
+        response = await axios.post(`${API_ORIGIN}/api/blog`, submitData, {
           headers: {
             Authorization: `Bearer ${cookies.token}`,
             "Content-Type": "application/json",
@@ -195,7 +196,7 @@ export default function BlogAdminPage() {
     if (!showDeleteConfirm) return
 
     try {
-      const response = await axios.delete(`${baseurl}/api/blog/${showDeleteConfirm}`, {
+      const response = await axios.delete(`${API_ORIGIN}/api/blog/${showDeleteConfirm}`, {
         headers: {
           Authorization: `Bearer ${cookies.token}`,
         },
@@ -230,18 +231,11 @@ export default function BlogAdminPage() {
   }
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-blue-200 rounded-full animate-spin border-t-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading blog posts...</p>
-        </div>
-      </div>
-    )
+    return <LoadingSpinner message="Loading blog posts..." />
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-4">
+    <div className="site-page public-blog-page blog-admin-page min-h-screen p-4">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">

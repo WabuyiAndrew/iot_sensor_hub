@@ -1,16 +1,11 @@
 // frontend/api/tankAPI.js
 import { createHeaders, handleResponse } from "./apiUtils";
-
-const API_BASE_URL = process.env.NODE_ENV === 'production'
-  ? process.env.NEXT_PUBLIC_API_BASE_URL_PROD
-  : process.env.NEXT_PUBLIC_API_BASE_URL_DEV;
-
-const BASE_URL = process.env.REACT_APP_BASE_URL || 'http://localhost:5001/api'; // Fallback to your backend's default port
+import { API_ORIGIN } from "../config/api";
 
 // Function to fetch all tank types (configurations)
 export const getTankTypes = async () => { // RENAMED: getTanks -> getTankTypes
   try {
-    const response = await fetch(`${BASE_URL}/api/tank-types`, {
+    const response = await fetch(`${API_ORIGIN}/api/tank-types`, {
       method: "GET",
       headers: createHeaders(),
       credentials: "include",
@@ -26,7 +21,7 @@ export const getTankTypes = async () => { // RENAMED: getTanks -> getTankTypes
 // Function to fetch overview status for all tanks from the backend
 export const getTankTypesOverviewStatus = async () => { // RENAMED: getTanksOverviewStatus -> getTankTypesOverviewStatus
   try {
-    const response = await fetch(`${BASE_URL}/api/tank-types/overview-status`, {
+    const response = await fetch(`${API_ORIGIN}/api/tank-types/overview-status`, {
       method: "GET",
       headers: createHeaders(),
       credentials: "include",
@@ -42,7 +37,7 @@ export const getTankTypesOverviewStatus = async () => { // RENAMED: getTanksOver
 // Function to fetch a single tank type by ID
 export const getTankTypeById = async (id) => { // RENAMED: getTankById -> getTankTypeById
   try {
-    const response = await fetch(`${BASE_URL}/api/tank-types/${id}`, {
+    const response = await fetch(`${API_ORIGIN}/api/tank-types/${id}`, {
       method: "GET",
       headers: createHeaders(),
       credentials: "include",
@@ -58,7 +53,7 @@ export const getTankTypeById = async (id) => { // RENAMED: getTankById -> getTan
 // Function to create a new tank type
 export const createTankType = async (tankData) => { // RENAMED: createTank -> createTankType
   try {
-    const response = await fetch(`${BASE_URL}/api/tank-types`, {
+    const response = await fetch(`${API_ORIGIN}/api/tank-types`, {
       method: "POST",
       headers: createHeaders(),
       body: JSON.stringify(tankData),
@@ -75,7 +70,7 @@ export const createTankType = async (tankData) => { // RENAMED: createTank -> cr
 // Function to update an existing tank type
 export const updateTankType = async ({ id, updates }) => { // RENAMED: updateTank -> updateTankType
   try {
-    const response = await fetch(`${BASE_URL}/api/tank-types/${id}`, {
+    const response = await fetch(`${API_ORIGIN}/api/tank-types/${id}`, {
       method: "PUT",
       headers: createHeaders(),
       body: JSON.stringify(updates),
@@ -92,7 +87,7 @@ export const updateTankType = async ({ id, updates }) => { // RENAMED: updateTan
 // Function to delete a tank type
 export const deleteTankType = async (id) => { // RENAMED: deleteTank -> deleteTankType
   try {
-    const response = await fetch(`${BASE_URL}/api/tank-types/${id}`, {
+    const response = await fetch(`${API_ORIGIN}/api/tank-types/${id}`, {
       method: "DELETE",
       headers: createHeaders(),
       credentials: "include",
@@ -108,7 +103,7 @@ export const deleteTankType = async (id) => { // RENAMED: deleteTank -> deleteTa
 // Function to record a volume reading (typically used by devices/gateways)
 export const recordVolumeReading = async (tankId, sensorData, rawSensorData) => {
   try {
-    const response = await fetch(`${BASE_URL}/api/tank-types/${tankId}/volume-reading`, {
+    const response = await fetch(`${API_ORIGIN}/api/tank-types/${tankId}/volume-reading`, {
       method: "POST",
       headers: createHeaders(),
       body: JSON.stringify({
@@ -131,7 +126,7 @@ export const recordVolumeReading = async (tankId, sensorData, rawSensorData) => 
 export const getTankVolumeHistory = async (tankId, params = {}) => {
   const query = new URLSearchParams(params).toString();
   try {
-    const response = await fetch(`${BASE_URL}/api/tank-types/${tankId}/volume-history?${query}`, {
+    const response = await fetch(`${API_ORIGIN}/api/tank-types/${tankId}/volume-history?${query}`, {
       method: "GET",
       headers: createHeaders(),
       credentials: "include",

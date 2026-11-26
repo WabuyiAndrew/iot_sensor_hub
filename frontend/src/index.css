@@ -4,6 +4,7 @@
 
 :root {
   color-scheme: light;
+  --industrial-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --industrial-ink: #141815;
   --industrial-surface: #fffefa;
   --industrial-canvas: #f3f2ec;
@@ -11,7 +12,10 @@
   --industrial-muted: #727a73;
   --industrial-orange: #dc451f;
   --industrial-yellow: #f4d84f;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --primary: 13 74% 49%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 13 74% 49%;
+  font-family: var(--industrial-font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -35,6 +39,107 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+.app-error-screen {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  color: var(--industrial-ink);
+  background: var(--industrial-canvas);
+}
+
+.app-error-card {
+  width: min(100%, 440px);
+  padding: 36px;
+  border: 1px solid var(--industrial-line);
+  border-radius: 12px;
+  background: var(--industrial-surface);
+  box-shadow: 0 18px 48px #14181512;
+  text-align: center;
+}
+
+.app-error-mark {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 18px;
+  place-items: center;
+  border-radius: 12px;
+  color: #fffefa;
+  background: var(--industrial-orange);
+}
+
+.app-error-card h1 {
+  margin: 0 0 9px;
+  font-size: 22px;
+  letter-spacing: -.5px;
+}
+
+.app-error-card p {
+  margin: 0;
+  color: var(--industrial-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.app-error-card pre {
+  overflow: auto;
+  margin: 18px 0 0;
+  padding: 12px;
+  border-radius: 7px;
+  color: var(--industrial-ink);
+  background: var(--industrial-canvas);
+  font-size: 11px;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.app-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 22px;
+}
+
+.app-error-actions button {
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid var(--industrial-line);
+  border-radius: 6px;
+  color: var(--industrial-ink);
+  background: var(--industrial-surface);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.app-error-actions button:first-child {
+  border-color: var(--industrial-orange);
+  color: #fff;
+  background: var(--industrial-orange);
+}
+
+.app-error-actions button:focus-visible {
+  outline: 2px solid var(--industrial-orange);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
 }
 
 code,

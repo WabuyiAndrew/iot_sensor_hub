@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "react-hot-toast";
-import { useWebSocket } from "../App"; // Import useWebSocket
+import { API_ORIGIN } from "../config/api";
 
 export const useUserDashboardData = () => {
   const { user, isAuthenticated, loadingAuth, axiosInstance, logout } = useAuth();
@@ -15,7 +15,6 @@ export const useUserDashboardData = () => {
   const [allDevicesSensorData, setAllDevicesSensorData] = useState({});
   const [loadingDashboardData, setLoadingDashboardData] = useState(true);
 
-  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001";
 
   const fetchInitialDashboardData = useCallback(async () => {
     if (!isAuthenticated || loadingAuth || !user) {
@@ -30,9 +29,9 @@ export const useUserDashboardData = () => {
 
       let sensorDataRes;
       if (user.role === "admin") {
-        sensorDataRes = await axiosInstance.get(`${baseurl}/api/devices/all-sensor-data`);
+        sensorDataRes = await axiosInstance.get(`${API_ORIGIN}/api/devices/all-sensor-data`);
       } else {
-        sensorDataRes = await axiosInstance.get(`${baseurl}/api/devices/sensor-data/my-devices`);
+        sensorDataRes = await axiosInstance.get(`${API_ORIGIN}/api/devices/sensor-data/my-devices`);
       }
 
       const dataById = {};
@@ -60,7 +59,7 @@ export const useUserDashboardData = () => {
     } finally {
       setLoadingDashboardData(false);
     }
-  }, [isAuthenticated, loadingAuth, user, axiosInstance, logout, navigate, location.pathname, baseurl]);
+  }, [isAuthenticated, loadingAuth, user, axiosInstance, logout, navigate, location.pathname]);
 
   // Fetch initial data when auth state or user changes
   useEffect(() => {

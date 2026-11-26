@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useCookies } from "react-cookie";
 import axios from "axios";
+import { API_ORIGIN } from "../config/api";
 
 // Caching functions to improve performance and prevent re-fetching on every render.
 const getCachedUserInfo = () => {
@@ -42,7 +43,7 @@ const clearCachedUserInfo = () => {
   }
 };
 
-export const useUserData = ({ baseurl, onLogout, nav, location }) => {
+export const useUserData = ({ onLogout, nav, location }) => {
   const [cookies, , removeCookie] = useCookies(["token"]);
   const [userInfo, setUserInfo] = useState(() => getCachedUserInfo());
   const [loadingUser, setLoadingUser] = useState(() => !!cookies.token && !getCachedUserInfo());
@@ -71,7 +72,7 @@ export const useUserData = ({ baseurl, onLogout, nav, location }) => {
 
       try {
         // Step 1: Fetch user profile
-        const userProfileResponse = await axios.get(`${baseurl}/api/users/profile`, {
+        const userProfileResponse = await axios.get(`${API_ORIGIN}/api/users/profile`, {
           headers: { Authorization: `Bearer ${cookies.token}` },
           withCredentials: true,
         });
@@ -83,12 +84,12 @@ export const useUserData = ({ baseurl, onLogout, nav, location }) => {
         let sensorDataRes;
         if (userData.role === "admin") {
           // Admin endpoint returns all latest data
-          sensorDataRes = await axios.get(`${baseurl}/api/sensor/latest`, {
+          sensorDataRes = await axios.get(`${API_ORIGIN}/api/sensor/latest`, {
             headers: { Authorization: `Bearer ${cookies.token}` },
           });
         } else {
           // User endpoint returns data for their devices
-          sensorDataRes = await axios.get(`${baseurl}/api/sensor/latest?limit=50`, {
+          sensorDataRes = await axios.get(`${API_ORIGIN}/api/sensor/latest?limit=50`, {
             headers: { Authorization: `Bearer ${cookies.token}` },
           });
         }
@@ -144,7 +145,7 @@ export const useUserData = ({ baseurl, onLogout, nav, location }) => {
         isFetchingRef.current = false;
       }
     },
-    [cookies.token, baseurl, onLogout, nav, location.pathname]
+    [cookies.token, onLogout, nav, location.pathname]
   );
 
   // Initial fetch and periodic refresh
