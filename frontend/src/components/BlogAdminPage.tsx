@@ -8,7 +8,7 @@ import axios from "axios"
 import { useCookies } from "react-cookie"
 import toast from "react-hot-toast"
 import { API_ORIGIN } from "../config/api"
-import LoadingSpinner from "./LoadingSpinner"
+import SiteLoader from "./SiteLoader"
 import "./BlogPages.css"
 
 interface BlogPost {
@@ -231,7 +231,7 @@ export default function BlogAdminPage() {
   }
 
   if (loading) {
-    return <LoadingSpinner message="Loading blog posts..." />
+    return <SiteLoader message="Loading blog posts..." caption="Preparing your publishing workspace." />
   }
 
   return (

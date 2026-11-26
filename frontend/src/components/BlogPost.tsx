@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom"
 import { ArrowLeft, CalendarDays, Clock3, Eye, Tag, UserRound } from "lucide-react"
 import { useAuth } from "../contexts/AuthContext"
 import { PublicSiteFooter, PublicSiteHeader } from "./PublicSiteChrome"
-import LoadingSpinner from "./LoadingSpinner"
+import SiteLoader from "./SiteLoader"
 import "./BlogPages.css"
 
 interface BlogPostData {
@@ -115,7 +115,7 @@ export default function BlogPost() {
       <PublicSiteHeader />
       <main>
         {loading ? (
-          <LoadingSpinner message="Loading field note..." />
+          <SiteLoader message="Loading field note..." caption="Opening this field note for you." />
         ) : error || !post ? (
           <section className="blog-article-wrap">
             <div className="site-container">

@@ -4,7 +4,7 @@ import { motion } from "framer-motion"
 import { ArrowRight, BookOpenText, CalendarDays, Clock3, Eye, Star } from "lucide-react"
 import { useAuth } from "../contexts/AuthContext"
 import { PublicSiteFooter, PublicSiteHeader } from "./PublicSiteChrome"
-import LoadingSpinner from "./LoadingSpinner"
+import SiteLoader from "./SiteLoader"
 import "./BlogPages.css"
 
 interface BlogPost {
@@ -122,7 +122,7 @@ export default function BlogListing() {
         </section>
 
         {loading ? (
-          <LoadingSpinner message="Loading field notes..." />
+          <SiteLoader message="Loading field notes..." caption="Gathering the latest ideas from the field." />
         ) : (
           <>
             {!selectedCategory && featuredPosts.length > 0 && (

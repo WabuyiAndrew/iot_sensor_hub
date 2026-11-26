@@ -94,6 +94,26 @@
   gap: 7px;
 }
 
+.site-loader-retry {
+  min-height: 38px;
+  margin-top: 7px;
+  padding: 0 15px;
+  border: 1px solid var(--loader-brand);
+  border-radius: 6px;
+  color: #fffefa;
+  background: var(--loader-brand);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color .16s ease, transform .16s ease;
+}
+
+.site-loader-retry:hover {
+  background: #c43c1c;
+  transform: translateY(-1px);
+}
+
 .ops-app.dark .site-loader--workspace {
   --loader-ink: var(--ops-text);
   --loader-muted: var(--ops-muted);

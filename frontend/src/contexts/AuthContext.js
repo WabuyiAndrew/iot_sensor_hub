@@ -7,6 +7,7 @@ import axiosInstance from "../lib/axiosInstance"
 import { toast } from "react-hot-toast"
 import { isProtectedRoute } from "../lib/utils"
 import { API_ORIGIN } from "../config/api"
+import SiteLoader from "../components/SiteLoader"
 
 const AuthContext = createContext(null)
 
@@ -210,24 +211,23 @@ export const AuthProvider = ({ children }) => {
 
   if (loadingAuth) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-lg mb-2">Authenticating...</p>
-          <p className="text-sm text-gray-400">This may take a moment due to server load</p>
-          <button
+      <SiteLoader
+        variant="fullscreen"
+        message="Authenticating..."
+        caption="This may take a moment while we prepare your workspace."
+      >
+        <button
+            className="site-loader-retry"
             onClick={() => {
               setLoadingAuth(false)
               if (cookies.token) {
                 fetchUserProfile(cookies.token)
               }
             }}
-            className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded text-sm transition-colors"
           >
             Retry Authentication
           </button>
-        </div>
-      </div>
+      </SiteLoader>
     )
   }
 

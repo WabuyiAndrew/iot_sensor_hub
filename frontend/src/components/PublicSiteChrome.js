@@ -55,6 +55,14 @@ export function PublicSiteFooter() {
           <Link to="/login">Sign in</Link>
           <Link to={contactLink}>Contact</Link>
         </div>
+        <a
+          className="site-footer-powered"
+          href="https://www.elgonnova.online/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Powered by Elgonnova
+        </a>
         <small>&copy; {new Date().getFullYear()} bonaa</small>
       </div>
     </footer>
