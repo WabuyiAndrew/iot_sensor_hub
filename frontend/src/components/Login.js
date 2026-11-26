@@ -6,7 +6,7 @@ import { toast } from "react-hot-toast"
 import { useAuth } from "../contexts/AuthContext"
 import "./Login.css"
 
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000"
+const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
 export default function Login() {
   const [formData, setFormData] = useState({ emailid: "", password: "" })

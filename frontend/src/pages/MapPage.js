@@ -163,7 +163,7 @@ const MapPage = () => {
   const [lastRefresh, setLastRefresh] = useState(new Date())
   const [cookies] = useCookies(["token"])
 
-  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000"
+  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
   // Get data from context for alerts
   const { userRole, allDevicesSensorData, globalAlerts, userInfo } = useOutletContext()

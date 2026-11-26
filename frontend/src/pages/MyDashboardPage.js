@@ -21,6 +21,7 @@ import {
   Wifi,
   WifiOff,
   Calendar,
+  ChevronRight,
   Settings,
   Sparkles,
   Zap,
@@ -39,7 +40,7 @@ function MyDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  const baseurl = process.env.REACT_APP_BASE_URL || 'http://localhost:5000';
+  const baseurl = process.env.REACT_APP_BASE_URL || 'http://localhost:5001';
 
   const dataRef = useRef({
     devices: [],
@@ -109,7 +110,7 @@ function MyDashboardPage() {
 
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
 
-    const wsUrl = process.env.REACT_APP_WEBSOCKET_URL || 'ws://localhost:5000';
+    const wsUrl = process.env.REACT_APP_WEBSOCKET_URL || 'ws://localhost:5001';
     console.log('Connecting to WebSocket:', wsUrl);
 
     try {

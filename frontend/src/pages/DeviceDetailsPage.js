@@ -262,7 +262,7 @@ const DeviceDetailsPage = () => {
   const [selectedRange, setSelectedRange] = useState("daily");
   const [refreshing, setRefreshing] = useState(false);
   const [cookies] = useCookies(["token"]);
-  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000";
+  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001";
 
   // Custom date range state for month selections
   const [customStartDate, setCustomStartDate] = useState(null);

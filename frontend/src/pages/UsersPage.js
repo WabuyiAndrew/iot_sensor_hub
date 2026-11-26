@@ -44,7 +44,7 @@ const UsersPage = () => {
   // Determine base URL from environment variable for API calls.
   // Prioritizes NEXT_PUBLIC_BASE_URL for Next.js, then REACT_APP_BASE_URL for Create React App,
   // falling back to a default localhost URL.
-  const baseurl = process.env.NEXT_PUBLIC_BASE_URL || process.env.REACT_APP_BASE_URL || "http://localhost:5000"
+  const baseurl = process.env.NEXT_PUBLIC_BASE_URL || process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
   // Get user authentication context
   const { user } = useAuth()

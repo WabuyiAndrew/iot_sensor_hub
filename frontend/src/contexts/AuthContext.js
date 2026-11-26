@@ -20,7 +20,7 @@ export const AuthProvider = ({ children }) => {
   const navigate = useNavigate()
   const location = useLocation()
 
-  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000"
+  const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
   useEffect(() => {
     // Request interceptor to add auth headers

@@ -8,7 +8,7 @@ import axios from "axios"
 import { useCookies } from "react-cookie"
 import toast from "react-hot-toast"
 
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5050"
+const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
 interface BlogPost {
   _id: string

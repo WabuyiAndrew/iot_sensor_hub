@@ -31,7 +31,7 @@ import {
 import { Link, useOutletContext } from "react-router-dom"
 import { toast } from "react-hot-toast"
 
-const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5000"
+const baseurl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
 const deviceTypeMap = {
   "Air Quality": "air_quality",
