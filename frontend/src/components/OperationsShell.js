@@ -15,7 +15,7 @@ export default function OperationsShell({ open, setOpen, darkMode, toggleDarkMod
 
   return <div className={`ops-app ${darkMode ? "dark" : ""}`}>
     <aside className={`ops-sidebar ${open ? "" : "ops-sidebar-collapsed"}`}>
-      <div className="ops-brand"><div className="ops-brand-mark"><PlatformMark size={24} /></div>{open && <div className="ops-brand-name">2tume<small>CONNECTED IOT PLATFORM</small></div>}<button className="ops-icon-button ops-collapse" onClick={() => setOpen(!open)} aria-label="Toggle navigation">{open ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}</button></div>
+      <div className="ops-brand"><div className="ops-brand-mark"><PlatformMark size={24} /></div>{open && <div className="ops-brand-name">bonaa<small>CONNECTED IOT PLATFORM</small></div>}<button className="ops-icon-button ops-collapse" onClick={() => setOpen(!open)} aria-label="Toggle navigation">{open ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}</button></div>
       {open && <div className="ops-workspace"><div className="ops-workspace-icon">{(authUser?.fullName || authUser?.username || "U").charAt(0).toUpperCase()}</div><div><strong>IoT operations</strong><span>Production workspace</span></div><ChevronRight size={15} /></div>}
       {open && <div className="ops-nav-label">WORKSPACE</div>}
       <nav className="ops-nav">{filteredSidebarItems.map(item => <button key={item.path} className={`ops-nav-item ${activePath(item.path) ? "active" : ""}`} title={!open ? item.name : undefined} onClick={() => navigate(item.path)}><span className="ops-nav-icon">{item.icon}</span>{open && <span className="ops-nav-text">{labels[item.name] || item.name}</span>}</button>)}</nav>

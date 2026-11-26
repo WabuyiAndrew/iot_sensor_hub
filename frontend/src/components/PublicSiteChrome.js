@@ -12,9 +12,9 @@ export function PublicSiteHeader() {
   return (
     <header className="site-header">
       <div className="site-header-inner">
-        <Link to="/" className="site-brand" aria-label="2tume home">
+        <Link to="/" className="site-brand" aria-label="bonaa home">
           <span className="site-brand-mark"><PlatformMark size={23} /></span>
-          <span>2tume<small>CONNECTED IOT PLATFORM</small></span>
+          <span>bonaa<small>CONNECTED IOT PLATFORM</small></span>
         </Link>
         <button
           className="site-menu-button"
@@ -47,7 +47,7 @@ export function PublicSiteFooter() {
       <div className="site-container">
         <Link to="/" className="site-brand">
           <span className="site-brand-mark"><PlatformMark size={21} /></span>
-          <span>2tume<small>CONNECTED IOT PLATFORM</small></span>
+          <span>bonaa<small>CONNECTED IOT PLATFORM</small></span>
         </Link>
         <span>Connected operations, made clearer.</span>
         <div>
@@ -55,7 +55,7 @@ export function PublicSiteFooter() {
           <Link to="/login">Sign in</Link>
           <Link to={contactLink}>Contact</Link>
         </div>
-        <small>&copy; {new Date().getFullYear()} 2tume</small>
+        <small>&copy; {new Date().getFullYear()} bonaa</small>
       </div>
     </footer>
   )

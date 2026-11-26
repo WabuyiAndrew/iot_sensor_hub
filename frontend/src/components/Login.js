@@ -76,8 +76,8 @@ export default function Login() {
 
   return (
     <main className="auth-page">
-      <section className="auth-intro" aria-label="2tume connected operations">
-        <Link to="/" className="auth-brand"><span><PlatformMark size={23} /></span><strong>2tume<small>CONNECTED IOT PLATFORM</small></strong></Link>
+      <section className="auth-intro" aria-label="bonaa connected operations">
+        <Link to="/" className="auth-brand"><span><PlatformMark size={23} /></span><strong>bonaa<small>CONNECTED IOT PLATFORM</small></strong></Link>
         <div className="auth-intro-copy">
           <div className="auth-eyebrow"><i /> CONNECTED OPERATIONS</div>
           <h1>Connected assets.<br /><em>In clear view.</em></h1>
@@ -92,7 +92,7 @@ export default function Login() {
           <Link to="/" className="auth-home-link"><ArrowLeft size={15} /> Back to home</Link>
           <div className="auth-heading">
             <div className="auth-mark"><PlatformMark size={23} /></div>
-            <div className="auth-kicker">2TUME WORKSPACE</div>
+            <div className="auth-kicker">bonaa WORKSPACE</div>
             <h2>{showForgotPassword ? "Reset your password" : "Welcome back"}</h2>
             <p>{showForgotPassword ? "Enter your account email and we’ll send you a reset link." : "Sign in to your connected operations workspace."}</p>
           </div>
@@ -115,7 +115,7 @@ export default function Login() {
           )}
           <div className="auth-card-footer"><ShieldCheck size={14} /><span>Your account access is protected and scoped to your role.</span></div>
         </div>
-        <footer className="auth-footer"><span>© {new Date().getFullYear()} 2tume</span><span>Connected operations, made clearer.</span></footer>
+        <footer className="auth-footer"><span>© {new Date().getFullYear()} bonaa</span><span>Connected operations, made clearer.</span></footer>
       </section>
     </main>
   )

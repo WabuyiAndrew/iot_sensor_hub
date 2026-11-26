@@ -20,8 +20,8 @@ export async function POST(request) {
 
     // Example with a simple email service (you'll need to configure this)
     const emailData = {
-      to: "info@2tume.com", // Your company email
-      from: "noreply@2tume.com", // Your verified sender email
+      to: "info@bonaa.com", // Your company email
+      from: "noreply@bonaa.com", // Your verified sender email
       subject: `Contact Form: ${subject}`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -37,7 +37,7 @@ export async function POST(request) {
           </div>
           <div style="margin-top: 20px; padding: 15px; background: #e0e7ff; border-radius: 8px;">
             <p style="margin: 0; font-size: 14px; color: #3730a3;">
-              This message was sent from the 2tume contact form.
+              This message was sent from the bonaa contact form.
             </p>
           </div>
         </div>
@@ -52,7 +52,7 @@ export async function POST(request) {
         Message:
         ${message}
         
-        This message was sent from the 2tume contact form.
+        This message was sent from the bonaa contact form.
       `,
     }
 

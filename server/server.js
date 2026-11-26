@@ -524,7 +524,7 @@ app.use(
     origin: (origin, callback) => {
       if (!origin) return callback(null, true)
       const allowedOrigins = [
-        process.env.CLIENT_URL || "https://2tume.com",
+        process.env.CLIENT_URL || "https://bonaa.com",
         "http://localhost:3000",
         "http://localhost:3001",
         "http://localhost:3002",
@@ -744,7 +744,7 @@ console.log("✅ All routes mounted successfully".green.bold)
 // Root endpoint with enhanced information
 app.get("/", (req, res) => {
   res.status(200).json({
-    message: "Welcome to the Enhanced 2tume API!",
+    message: "Welcome to the Enhanced bonaa API!",
     status: "running",
     version: "2.1.0",
     features: [

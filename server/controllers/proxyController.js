@@ -49,7 +49,7 @@ const externalApiClient = axios.create({
   timeout: 30000, // 30 seconds timeout
   headers: {
     "Content-Type": "application/json",
-    "User-Agent": "2tume-proxy-server/1.0",
+    "User-Agent": "bonaa-proxy-server/1.0",
   },
 })
 

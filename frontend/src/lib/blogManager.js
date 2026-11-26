@@ -19,7 +19,7 @@ const blogPosts = [
     featured: true,
     tags: ["IoT", "Sensors", "Technology", "Water Management"],
     seo: {
-      metaTitle: "The Future of IoT Sensors in Water Management | 2tume Blog",
+      metaTitle: "The Future of IoT Sensors in Water Management | bonaa Blog",
       metaDescription:
         "Discover how next-generation IoT sensors are revolutionizing water monitoring with improved accuracy and energy efficiency.",
       keywords: ["IoT sensors", "water management", "smart monitoring", "technology"],

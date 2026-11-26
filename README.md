@@ -1,6 +1,6 @@
-# 2tume IoT Sensor Hub
+# bonaa IoT Sensor Hub
 
-2tume is a water-asset operations platform for connected sensors, device health, alerts, and field visibility.
+bonaa is a water-asset operations platform for connected sensors, device health, alerts, and field visibility.
 
 ## Local development
 
@@ -35,6 +35,6 @@ The committed `frontend/.env.example` is a safe local-development template. Keep
 
 ## Public pages and assets
 
-The landing page and blog share the same 2tume public navigation and visual system. Blog cards, article pages, empty/error states, and loading feedback use the platform's charcoal, warm-paper, orange, and yellow palette. The public favicon is `frontend/public/favicon.svg`; update `frontend/public/manifest.json` if the app name or icon changes.
+The landing page and blog share the same bonaa public navigation and visual system. Blog cards, article pages, empty/error states, and loading feedback use the platform's charcoal, warm-paper, orange, and yellow palette. The public favicon is `frontend/public/favicon.svg`; update `frontend/public/manifest.json` if the app name or icon changes.
 
 Public icons are bundled with `lucide-react`; avoid adding third-party icon-font CDN stylesheets so pages do not rely on external storage access.

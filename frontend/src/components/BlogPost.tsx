@@ -138,7 +138,7 @@ export default function BlogPost() {
                   <h1 className="blog-article-title">{post.title}</h1>
                   {post.excerpt && <p className="blog-article-excerpt">{post.excerpt}</p>}
                   <div className="blog-article-meta">
-                    <span><UserRound size={14} /> {post.author || "2tume team"}</span>
+                    <span><UserRound size={14} /> {post.author || "bonaa team"}</span>
                     <span><CalendarDays size={14} /> {formatDate(post.publishDate)}</span>
                     <span><Clock3 size={14} /> {post.readTime || 4} min read</span>
                     <span><Eye size={14} /> {post.views || 0} views</span>

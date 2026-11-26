@@ -368,7 +368,7 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
         
         <div style="background-color: #333; padding: 20px; text-align: center;">
           <p style="color: #999; margin: 0; font-size: 14px;">
-            2tume IoT Platform - Admin Notification System
+            bonaa IoT Platform - Admin Notification System
           </p>
         </div>
       </div>
@@ -377,7 +377,7 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
     const transporter = createEmailTransporter()
     const emailPromises = adminUsers.map((admin) =>
       transporter.sendMail({
-        from: `"2tume IoT Platform" <${process.env.SMTP_USER}>`,
+        from: `"bonaa IoT Platform" <${process.env.SMTP_USER}>`,
         to: admin.emailid,
         subject: `Password Reset Request - ${user.fullName || user.username}`,
         html: adminEmailContent,
@@ -484,7 +484,7 @@ const resetPassword = asyncHandler(async (req, res, next) => {
         
         <div style="background-color: #333; padding: 20px; text-align: center;">
           <p style="color: #999; margin: 0; font-size: 14px;">
-            2tume IoT Platform - Security Notification
+            bonaa IoT Platform - Security Notification
           </p>
         </div>
       </div>
@@ -493,7 +493,7 @@ const resetPassword = asyncHandler(async (req, res, next) => {
     try {
       const transporter = createEmailTransporter()
       await transporter.sendMail({
-        from: `"2tume IoT Platform" <${process.env.SMTP_USER}>`,
+        from: `"bonaa IoT Platform" <${process.env.SMTP_USER}>`,
         to: user.emailid,
         subject: "Your Password Has Been Reset",
         html: userEmailContent,

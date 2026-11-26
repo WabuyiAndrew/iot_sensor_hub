@@ -81,7 +81,7 @@ const ResetPassword = () => {
               <div className="logo-icon">
                 <Gauge className="w-6 h-6" />
               </div>
-              <span className="logo-text">2tume</span>
+              <span className="logo-text">bonaa</span>
             </div>
             <div className="login-title">
               <h1>Set a New Password</h1>
