@@ -58,6 +58,23 @@ const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (character)
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
 }[character]))
 const passwordResetRequestMessage = "We received your request. If an account matches that address, reset instructions may arrive by email. Check your inbox and spam folder; contact your administrator if nothing arrives in a few minutes."
+const normalizeEmail = (value) => typeof value === "string" ? value.trim().toLowerCase() : ""
+
+const findUserByEmail = async (value, select = "") => {
+  const normalizedEmail = normalizeEmail(value)
+  let query = User.findOne({ emailid: normalizedEmail })
+  if (select) query = query.select(select)
+  let user = await query
+
+  // Match legacy records created before email addresses were normalized.
+  if (!user && normalizedEmail) {
+    const escapedEmail = normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    query = User.findOne({ emailid: new RegExp(`^${escapedEmail}$`, "i") })
+    if (select) query = query.select(select)
+    user = await query
+  }
+  return user
+}
 
 /**
  * @desc Create a new user
@@ -78,20 +95,21 @@ const createUser = asyncHandler(async (req, res, next) => {
       location,
       devices,
     } = req.body
+    const normalizedEmail = normalizeEmail(emailid)
     console.log(`[UserController] Creating user: ${username} | Request ID: ${req.requestId}`)
     console.log("[UserController] Received devices for creation:", devices)
 
     const existingUser = await User.findOne({
-      $or: [{ emailid }, { username }],
+      $or: [{ emailid: normalizedEmail }, { username }],
     })
     if (existingUser) {
-      const field = existingUser.emailid === emailid ? "email" : "username"
+      const field = existingUser.emailid === normalizedEmail ? "email" : "username"
       return next(new ErrorResponse(`User with this ${field} already exists`, 400))
     }
 
     const user = await User.create({
       username,
-      emailid,
+      emailid: normalizedEmail,
       password,
       fullName,
       role: role || "user",
@@ -257,7 +275,7 @@ const loginUser = asyncHandler(async (req, res, next) => {
       return next(new ErrorResponse("Please provide email and password", 400));
     }
 
-    const user = await User.findOne({ emailid }).select("+password +loginAttempts +lockUntil +tokenVersion");
+    const user = await findUserByEmail(emailid, "+password +loginAttempts +lockUntil +tokenVersion");
     if (!user) {
       return next(new ErrorResponse("Invalid credentials", 401));
     }
@@ -326,10 +344,10 @@ const loginUser = asyncHandler(async (req, res, next) => {
  */
 const forgotPassword = asyncHandler(async (req, res, next) => {
   try {
-    const { email } = req.body
+    const email = req.body.email ?? req.body.emailid
     console.log(`[UserController] Password reset requested | Request ID: ${req.requestId}`)
 
-    if (!email) {
+    if (typeof email !== "string" || !email.trim() || email.length > 254) {
       return next(new ErrorResponse("Please provide email address", 400))
     }
 
@@ -341,13 +359,7 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
       throw new Error("CLIENT_URL must use HTTPS in production")
     }
 
-    const normalizedEmail = email.trim().toLowerCase()
-    let user = await User.findOne({ emailid: normalizedEmail })
-    // Older records may have been created before emailid was consistently lowercased.
-    if (!user) {
-      const escapedEmail = normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-      user = await User.findOne({ emailid: new RegExp(`^${escapedEmail}$`, "i") })
-    }
+    const user = await findUserByEmail(email)
     if (!user) {
       console.log(`[UserController] Password reset request did not match an account | Request ID: ${req.requestId}`)
       return res.status(200).json({
