@@ -89,6 +89,37 @@ let optimizationCompleted = false
 
 const app = express()
 
+// Apply CORS before rate limits and response caches so early responses,
+// including cached API responses, retain the required CORS headers.
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true)
+      const allowedOrigins = [
+        process.env.CLIENT_URL || "https://bonaa.com",
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://localhost:3002",
+      ].filter(Boolean)
+      const isAllowed = allowedOrigins.some((allowed) => {
+        if (typeof allowed === "string") return allowed === origin
+        if (allowed instanceof RegExp) return allowed.test(origin)
+        return false
+      })
+      if (isAllowed) {
+        callback(null, true)
+      } else {
+        logger.warn('CORS blocked origin', { origin })
+        callback(new Error("Not allowed by CORS"))
+      }
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "x-request-id", "x-device-id"],
+    exposedHeaders: ["x-total-count", "x-page-count", "x-request-id"],
+  }),
+)
+
 // Increase EventEmitter limits to prevent memory leak warnings
 require('events').EventEmitter.defaultMaxListeners = 20
 mongoose.connection.setMaxListeners(20)
@@ -515,36 +546,6 @@ app.use(
   queryCacheMiddleware({
     ttl: 300,
     enabled: process.env.NODE_ENV === "production",
-  }),
-)
-
-// Optimized CORS configuration
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true)
-      const allowedOrigins = [
-        process.env.CLIENT_URL || "https://bonaa.com",
-        "http://localhost:3000",
-        "http://localhost:3001",
-        "http://localhost:3002",
-      ].filter(Boolean)
-      const isAllowed = allowedOrigins.some((allowed) => {
-        if (typeof allowed === "string") return allowed === origin
-        if (allowed instanceof RegExp) return allowed.test(origin)
-        return false
-      })
-      if (isAllowed) {
-        callback(null, true)
-      } else {
-        logger.warn('CORS blocked origin', { origin })
-        callback(new Error("Not allowed by CORS"))
-      }
-    },
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "x-request-id", "x-device-id"],
-    exposedHeaders: ["x-total-count", "x-page-count", "x-request-id"],
   }),
 )
 

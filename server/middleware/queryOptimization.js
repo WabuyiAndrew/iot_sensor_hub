@@ -53,7 +53,8 @@ const queryCacheMiddleware = (options = {}) => {
 
   return (req, res, next) => {
     // Only cache GET requests
-    if (req.method !== "GET") {
+    // User-specific responses must never be shared across requests/users.
+    if (req.method !== "GET" || req.headers.authorization || req.headers.cookie) {
       return next()
     }
 
