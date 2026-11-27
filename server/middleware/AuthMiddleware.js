@@ -70,7 +70,8 @@ const userAuthMiddleware = async (req, res, next) => {
       return next(new ErrorResponse("Invalid user ID format.", 400, errorCodes.INVALID_USER_ID));
     }
 
-    const user = await User.findById(decodedToken.id).select("-password -loginAttempts +lockUntil +tokenVersion").lean();
+    // Explicitly include hidden auth fields without mixing inclusion and exclusion projections.
+    const user = await User.findById(decodedToken.id).select("+lockUntil +tokenVersion").lean();
 
     if (!user) {
       return next(new ErrorResponse("Forbidden: User not found.", 404, errorCodes.USER_NOT_FOUND));
@@ -106,6 +107,7 @@ const userAuthMiddleware = async (req, res, next) => {
 
     next();
   } catch (error) {
+    console.error(`[Auth] Authentication middleware failure (${req.requestId || "no-request-id"}):`, error.name, error.message)
     if (error.name === "TokenExpiredError") {
       return next(new ErrorResponse("Forbidden: Token has expired.", 403, errorCodes.TOKEN_EXPIRED, {
         expiredAt: error.expiredAt,

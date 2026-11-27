@@ -968,7 +968,7 @@ const authenticateWebSocketClient = async (token) => {
       issuer: process.env.JWT_ISSUER || "iot-backend",
       audience: process.env.JWT_AUDIENCE || "iot-users",
     })
-    const user = await User.findById(decoded.id).select("-password +tokenVersion").lean().maxTimeMS(5000)
+    const user = await User.findById(decoded.id).select("+tokenVersion +lockUntil").lean().maxTimeMS(5000)
 
     return user && user.isActive && decoded.tokenVersion === (user.tokenVersion || 0) && (!user.lockUntil || user.lockUntil <= new Date()) ? user : null
   } catch (error) {
