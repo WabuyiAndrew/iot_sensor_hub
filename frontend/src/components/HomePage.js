@@ -3,8 +3,8 @@
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { useNavigate, useLocation, Outlet } from "react-router-dom"
 import { useCookies } from "react-cookie"
-import { useRealtimeData } from "../hooks/useRealtimeData"
 import { useSystemMonitoring } from "../hooks/useSystemMonitoring"
+import { useUserTankAccess } from "../hooks/useUserTankAccess"
 import useLogout from "../hooks/useLogout"
 import { SearchProvider, useSearch } from "../contexts/SearchContext"
 import OperationsShell from "./OperationsShell"
@@ -53,32 +53,8 @@ function HomePageContent() {
   const { globalSearchTerm, setGlobalSearchTerm } = useSearch()
   const logout = useLogout()
 
-  const { user: authUser, loadingAuth, isAuthenticated, axiosInstance } = useAuth()
-
-  // Real-time user data with staggered loading
-  const {
-    data: userInfo,
-    loading: userLoading,
-    isConnected: userConnected,
-    error: userError,
-  } = useRealtimeData("user_info", {
-    cacheKey: "user_info_cache",
-    enablePersistence: true,
-    requestThrottle: 15000, // 15 seconds
-    maxRetries: 2,
-  })
-
-  // Real-time tank access data with even longer throttle
-  const {
-    data: tankAccessData,
-    loading: tankAccessLoading,
-    error: tankAccessError,
-  } = useRealtimeData("tank_access", {
-    cacheKey: "tank_access_cache",
-    enablePersistence: true,
-    requestThrottle: 45000, // 45 seconds
-    maxRetries: 2,
-  })
+  const { user: authUser, loadingAuth, isAuthenticated } = useAuth()
+  const { userCanViewTanks, tankAccessLoading, tankAccessError } = useUserTankAccess(authUser)
 
   // System monitoring with optimized settings
   const {
@@ -100,17 +76,6 @@ function HomePageContent() {
   })
 
   // Computed values with error handling
-  const userCanViewTanks = useMemo(() => {
-    try {
-      if (userInfo?.role === "admin") return true
-      if (tankAccessData?.hasAccess) return true
-      return false
-    } catch (error) {
-      console.error("Error computing tank access:", error)
-      return false
-    }
-  }, [userInfo?.role, tankAccessData?.hasAccess])
-
   // Use the same global alerts integration as AlertsPage
   const { activeAlerts, error: alertsError, isProcessing, quickStats, refreshAlerts } = useGlobalAlertsIntegration()
   
@@ -317,8 +282,8 @@ function HomePageContent() {
         message="Loading IoT platform..."
         caption="Authenticating and preparing your workspace"
       >
-        {userConnected && <span className="text-green-600 dark:text-green-400"><Wifi size={16} /> WebSocket connected</span>}
-        {userError && <span className="text-orange-600 dark:text-orange-400"><AlertTriangle size={16} /> Connection issues</span>}
+        {systemConnected && <span className="text-green-600 dark:text-green-400"><Wifi size={16} /> WebSocket connected</span>}
+        {systemError && <span className="text-orange-600 dark:text-orange-400"><AlertTriangle size={16} /> Connection issues</span>}
       </SiteLoader>
     )
   }
@@ -330,7 +295,7 @@ function HomePageContent() {
     systemHealth={systemHealth} systemConnected={systemConnected} isUsingRealtime={isUsingRealtime}
     systemError={systemError} isHealthy={isHealthy} isDegraded={isDegraded} isUnhealthy={isUnhealthy}
     userCanViewTanks={userCanViewTanks} tankAccessLoading={tankAccessLoading} tankAccessError={tankAccessError}
-    processedGlobalAlerts={processedGlobalAlerts} alertsError={alertsError} userError={userError}
+    processedGlobalAlerts={processedGlobalAlerts} alertsError={alertsError} userError={null}
     filteredSidebarItems={filteredSidebarItems}
   />
 }

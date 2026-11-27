@@ -6,6 +6,7 @@ export const useUserTankAccess = (userInfo) => {
   const { isAuthenticated, axiosInstance } = useAuth();
   const [userCanViewTanks, setUserCanViewTanks] = useState(false);
   const [tankAccessLoading, setTankAccessLoading] = useState(false);
+  const [tankAccessError, setTankAccessError] = useState(null);
 
   // Helper function to determine if a device type implies tank compatibility
   const isDeviceTypeTankCompatible = useCallback((deviceType) => {
@@ -22,15 +23,20 @@ export const useUserTankAccess = (userInfo) => {
   const checkTankAccess = useCallback(async () => {
     if (!isAuthenticated || !userInfo) {
       setUserCanViewTanks(false);
+      setTankAccessLoading(false);
+      setTankAccessError(null);
       return;
     }
 
     if (userInfo.role === "admin") {
       setUserCanViewTanks(true);
+      setTankAccessLoading(false);
+      setTankAccessError(null);
       return;
     }
 
     setTankAccessLoading(true);
+    setTankAccessError(null);
     try {
       // Query backend for accessible tanks
       const response = await axiosInstance.get("/api/tank-types/user/accessible");
@@ -43,7 +49,7 @@ export const useUserTankAccess = (userInfo) => {
         // Fallback: If API call fails or returns unexpected data,
         // check if any of the user's assigned devices are marked as tank compatible
         // or if their type is generally tank compatible.
-        const hasCompatibleDevice = userInfo.devices.some(device => {
+        const hasCompatibleDevice = (userInfo.devices || []).some(device => {
           // Prefer the explicit backend flag `isTankCompatible` if available
           if (typeof device.isTankCompatible === 'boolean') {
             return device.isTankCompatible;
@@ -56,8 +62,9 @@ export const useUserTankAccess = (userInfo) => {
       }
     } catch (error) {
       console.error("[useUserTankAccess] Error checking tank access:", error);
+      setTankAccessError(error.response?.data?.message || error.message || "Could not check tank access.");
       // Even if API fails, try to determine from cached user info's devices
-      const hasCompatibleDevice = userInfo.devices.some(device => {
+      const hasCompatibleDevice = (userInfo.devices || []).some(device => {
         if (typeof device.isTankCompatible === 'boolean') {
           return device.isTankCompatible;
         }
@@ -73,5 +80,5 @@ export const useUserTankAccess = (userInfo) => {
     checkTankAccess();
   }, [checkTankAccess]); // Re-run when checkTankAccess callback changes
 
-  return { userCanViewTanks, tankAccessLoading };
+  return { userCanViewTanks, tankAccessLoading, tankAccessError };
 };

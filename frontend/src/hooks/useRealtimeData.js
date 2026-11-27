@@ -11,6 +11,7 @@ export const useRealtimeData = (dataType, options = {}) => {
     maxRetries = 3,
     fallbackData = null,
     deviceId = null, // Add device-specific support
+    enabled = true,
   } = options
 
   const { sendMessage, subscribe, subscribeToDevice, isConnected, getCachedData, getDeviceSensorData, isDataStale } =
@@ -27,6 +28,7 @@ export const useRealtimeData = (dataType, options = {}) => {
   const retryTimeoutRef = useRef(null)
 
   const requestData = useCallback(() => {
+    if (!enabled) return
     const now = Date.now()
     const timeSinceLastRequest = now - lastRequestRef.current
 
@@ -101,6 +103,7 @@ export const useRealtimeData = (dataType, options = {}) => {
     }, 8000) // 8 second timeout
   }, [
     dataType,
+    enabled,
     deviceId,
     isConnected,
     sendMessage,
@@ -114,6 +117,10 @@ export const useRealtimeData = (dataType, options = {}) => {
   ])
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false)
+      return undefined
+    }
     let unsubscribe = () => {}
 
     if (deviceId && dataType === "sensor_data") {
@@ -204,9 +211,13 @@ export const useRealtimeData = (dataType, options = {}) => {
     }
 
     return unsubscribe
-  }, [subscribe, subscribeToDevice, dataType, deviceId, enablePersistence, cacheKey, getCachedData])
+  }, [enabled, subscribe, subscribeToDevice, dataType, deviceId, enablePersistence, cacheKey, getCachedData])
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false)
+      return undefined
+    }
     if (isConnected) {
       // Check for cached data first
       let cachedData = null
@@ -262,7 +273,7 @@ export const useRealtimeData = (dataType, options = {}) => {
         }
       }
     }
-  }, [isConnected, dataType, deviceId, enablePersistence, cacheKey, requestData, getDeviceSensorData])
+  }, [enabled, isConnected, dataType, deviceId, enablePersistence, cacheKey, requestData, getDeviceSensorData])
 
   useEffect(() => {
     return () => {
@@ -276,12 +287,13 @@ export const useRealtimeData = (dataType, options = {}) => {
   }, [])
 
   const refresh = useCallback(() => {
+    if (!enabled) return
     console.log(`[andy] 🔄 Manual refresh requested for ${dataType}`)
     setRetryCount(0)
     setError(null)
     lastRequestRef.current = 0 // Reset throttle
     requestData()
-  }, [requestData])
+  }, [enabled, requestData])
 
   return {
     data,

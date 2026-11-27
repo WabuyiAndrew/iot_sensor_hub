@@ -20,6 +20,7 @@ export const useSystemMonitoring = (options = {}) => {
     isConnected: healthConnected,
     refresh: refreshHealth,
   } = useRealtimeData("system_health", {
+    enabled: enableHealthCheck,
     cacheKey: "system_health_cache",
     enablePersistence: true,
     requestThrottle,
@@ -38,6 +39,7 @@ export const useSystemMonitoring = (options = {}) => {
     lastUpdate: statsLastUpdate,
     refresh: refreshStats,
   } = useRealtimeData("system_stats", {
+    enabled: enableStats,
     cacheKey: "system_stats_cache",
     enablePersistence: enableStats,
     requestThrottle,

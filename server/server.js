@@ -88,6 +88,7 @@ let lastConnectionAttempt = 0
 let optimizationCompleted = false
 
 const app = express()
+app.set("trust proxy", 1)
 
 // Apply CORS before rate limits and response caches so early responses,
 // including cached API responses, retain the required CORS headers.
@@ -96,7 +97,9 @@ app.use(
     origin: (origin, callback) => {
       if (!origin) return callback(null, true)
       const allowedOrigins = [
-        process.env.CLIENT_URL || "https://bonaa.com",
+        ...(process.env.CLIENT_URL || "").split(",").map((value) => value.trim()).filter(Boolean),
+        "https://bonaa.onrender.com",
+        "https://bonaa.com",
         "http://localhost:3000",
         "http://localhost:3001",
         "http://localhost:3002",
@@ -125,13 +128,14 @@ require('events').EventEmitter.defaultMaxListeners = 20
 mongoose.connection.setMaxListeners(20)
 
 // Optimized rate limiting with connection throttling
-const createRateLimit = (windowMs, max, message) => {
+const createRateLimit = (windowMs, max, message, options = {}) => {
   if (process.env.NODE_ENV === "development") {
     return (req, res, next) => next()
   }
   return rateLimit({
     windowMs,
     max,
+    ...options,
     message: { error: message, retryAfter: Math.ceil(windowMs / 1000) },
     standardHeaders: true,
     legacyHeaders: false,
@@ -148,10 +152,10 @@ const createRateLimit = (windowMs, max, message) => {
 
 // Apply rate limits
 app.use("/api/sensor/raw-data", createRateLimit(60 * 1000, 500, "Too many sensor data submissions"))
-app.use("/api/users/login", createRateLimit(15 * 60 * 1000, 3, "Too many login attempts"))
-app.use("/api/users/profile", createRateLimit(60 * 1000, 10, "Too many profile requests"))
+app.use("/api/users/login", createRateLimit(15 * 60 * 1000, 10, "Too many login attempts", { skipSuccessfulRequests: true }))
+app.use("/api/users/profile", createRateLimit(60 * 1000, 60, "Too many profile requests"))
 app.use("/api/proxy", createRateLimit(60 * 1000, 100, "Too many proxy requests"))
-app.use("/api/", createRateLimit(15 * 60 * 1000, 500, "Too many API requests"))
+app.use("/api/", createRateLimit(15 * 60 * 1000, 1200, "Too many API requests"))
 
 // Enhanced mongoose configuration
 mongoose.set("strictQuery", false)

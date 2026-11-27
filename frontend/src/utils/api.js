@@ -18,6 +18,11 @@ const api = axios.create({
 // --- Axios Request Interceptor ---
 api.interceptors.request.use(
   (config) => {
+    const token = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith("token="))
+      ?.split("=")[1]
+    if (token) config.headers.Authorization = `Bearer ${token}`
     config.headers["x-request-id"] = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
     console.log(`🔄 [API] Request: ${config.method?.toUpperCase()} ${config.url}`, {
       requestId: config.headers["x-request-id"],
