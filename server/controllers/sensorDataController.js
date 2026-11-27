@@ -32,6 +32,9 @@ exports.getLatestAnalyticsData = asyncHandler(async (req, res, next) => {
   if (!device) {
     return next(new ErrorResponse(`Device not found with serial: ${serialNumber}`, 404));
   }
+  if (req.user?.role !== "admin" && String(device.assignedToUser) !== String(req.user._id)) {
+    return next(new ErrorResponse("You are not assigned to this device", 403))
+  }
 
   const latestSensorData = await SensorData.findOne({ deviceId: device._id }).sort({ timestamp: -1 });
 
@@ -154,18 +157,25 @@ exports.getLatestAnalyticsData = asyncHandler(async (req, res, next) => {
 //   }
 // })
 exports.getRawSensorDataPaginated = asyncHandler(async (req, res, next) => {
-  const { page = 0, size = 10, deviceId } = req.query;
+  const page = Math.max(0, Number.parseInt(req.query.page, 10) || 0)
+  const size = Math.min(100, Math.max(1, Number.parseInt(req.query.size, 10) || 10))
+  const { deviceId } = req.query
   const filter = {};
 
-  if (deviceId) {
-    filter.sensorId = deviceId;
+  if (req.user?.role !== "admin") {
+    const assignedDevices = await Device.find({ assignedToUser: req.user._id }).select("serialNumber").lean()
+    const allowedSerials = assignedDevices.map((device) => device.serialNumber)
+    if (deviceId && !allowedSerials.includes(deviceId)) return next(new ErrorResponse("You are not assigned to this device", 403))
+    filter.sensorId = deviceId ? deviceId : { $in: allowedSerials }
+  } else if (deviceId) {
+    filter.sensorId = deviceId
   }
 
   const totalElements = await SensorData.countDocuments(filter);
 
   const content = await SensorData.find(filter)
-    .limit(parseInt(size))
-    .skip(parseInt(page) * parseInt(size))
+    .limit(size)
+    .skip(page * size)
     .sort({ timestamp: -1 })
     .lean();
 
@@ -191,15 +201,15 @@ exports.getRawSensorDataPaginated = asyncHandler(async (req, res, next) => {
   res.status(200).json({
     content: formattedContent,
     pageable: {
-      pageNumber: parseInt(page),
-      pageSize: parseInt(size),
+      pageNumber: page,
+      pageSize: size,
       offset: parseInt(page) * parseInt(size),
       unpaged: false,
       paged: true,
     },
     totalElements: totalElements,
     last: (parseInt(page) + 1) * parseInt(size) >= totalElements,
-    totalPages: Math.ceil(totalElements / parseInt(size)),
+      totalPages: Math.ceil(totalElements / size),
     numberOfElements: formattedContent.length,
     first: parseInt(page) === 0,
     size: parseInt(size),
@@ -217,6 +227,11 @@ exports.getRawSensorDataPaginated = asyncHandler(async (req, res, next) => {
 exports.getSensorDataByDeviceIdAndParameter = asyncHandler(async (req, res, next) => {
   const { serialNumber, parameter } = req.params
   const { hours = 24, limit = 100, startDate, endDate } = req.query
+
+  if (req.user?.role !== "admin") {
+    const assignedDevice = await Device.findOne({ serialNumber, assignedToUser: req.user._id }).select("_id").lean()
+    if (!assignedDevice) return next(new ErrorResponse("You are not assigned to this device", 403))
+  }
 
   // Validate parameter
   const allowedParameters = [
@@ -320,6 +335,11 @@ exports.getSensorDataById = asyncHandler(async (req, res, next) => {
 
     if (!record) {
       return next(new ErrorResponse(`Sensor data not found with ID ${id}`, 404, "NOT_FOUND"))
+    }
+
+    if (req.user?.role !== "admin") {
+      const assignedDevice = await Device.findOne({ serialNumber: record.sensorId, assignedToUser: req.user._id }).select("_id").lean()
+      if (!assignedDevice) return next(new ErrorResponse("You are not assigned to this device", 403))
     }
 
     res.status(200).json({

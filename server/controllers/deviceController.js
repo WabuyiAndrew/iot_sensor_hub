@@ -119,14 +119,15 @@ const createDevice = asyncHandler(async (req, res, next) => {
 const getAllDevices = asyncHandler(async (req, res) => {
   const { search, sortBy = "name", sortOrder = "asc", status, type } = req.query
 
-  const query = {}
+  const query = req.user.role === "admin" ? {} : { assignedToUser: req.user._id }
+  const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
   // Add search functionality
   if (search) {
     query.$or = [
-      { name: { $regex: search, $options: "i" } },
-      { serialNumber: { $regex: search, $options: "i" } },
-      { type: { $regex: search, $options: "i" } },
+      { name: { $regex: escapeRegex(search), $options: "i" } },
+      { serialNumber: { $regex: escapeRegex(search), $options: "i" } },
+      { type: { $regex: escapeRegex(search), $options: "i" } },
     ]
   }
 
@@ -169,6 +170,10 @@ const getDeviceById = asyncHandler(async (req, res) => {
       success: false,
       message: "Device not found",
     })
+  }
+
+  if (req.user.role !== "admin" && String(device.assignedToUser?._id || device.assignedToUser) !== String(req.user._id)) {
+    return res.status(403).json({ success: false, message: "You are not assigned to this device" })
   }
 
   // Normalize status in response
@@ -327,7 +332,9 @@ const getUnassignedDevices = asyncHandler(async (req, res) => {
 // @route   GET /api/devices/tank-capable
 // @access  Private
 const getTankCapableDevices = asyncHandler(async (req, res) => {
-  const devices = await Device.find({ isTankCompatible: true }).populate("assignedToUser", "name email")
+  const query = { isTankCompatible: true }
+  if (req.user.role !== "admin") query.assignedToUser = req.user._id
+  const devices = await Device.find(query).populate("assignedToUser", "name email")
 
   // Normalize status values in response
   const normalizedDevices = devices.map(device => ({
@@ -383,7 +390,7 @@ const getDeviceStats = asyncHandler(async (req, res) => {
 // @access  Private
 const getLatestSensorDataForDevice = asyncHandler(async (req, res, next) => {
   try {
-    const { serialNumber } = req.params;
+    const serialNumber = req.params.serialNumber || req.params.deviceId;
     const { deviceType } = req.query;
 
     if (!serialNumber) {
@@ -396,6 +403,9 @@ const getLatestSensorDataForDevice = asyncHandler(async (req, res, next) => {
     const device = await Device.findOne({ serialNumber });
     if (!device) {
       return next(new ErrorResponse(`Device not found with serial number: ${serialNumber}`, 404));
+    }
+    if (req.user.role !== "admin" && String(device.assignedToUser) !== String(req.user._id)) {
+      return next(new ErrorResponse("You are not assigned to this device", 403));
     }
 
     // Get the latest sensor reading from local database
@@ -479,13 +489,13 @@ const getAllDevicesSensorData = asyncHandler(async (req, res) => {
 
 const getDeviceStatus = asyncHandler(async (req, res) => {
   try {
-    const { serialNumber } = req.params;
+    const serialNumber = req.params.serialNumber || req.params.deviceId;
     const { includeDetails = false } = req.query;
 
     // If serialNumber is provided, get status for specific device
     if (serialNumber) {
       const device = await Device.findOne({ serialNumber })
-        .select('name serialNumber type status lastSeen lastStatusCheck batteryLevel signalStrength firmware location')
+        .select('name serialNumber type status lastSeen lastStatusCheck batteryLevel signalStrength firmware location assignedToUser')
         .lean();
 
       if (!device) {
@@ -493,6 +503,9 @@ const getDeviceStatus = asyncHandler(async (req, res) => {
           success: false,
           message: `Device not found with serial number: ${serialNumber}`,
         });
+      }
+      if (req.user.role !== "admin" && String(device.assignedToUser) !== String(req.user._id)) {
+        return res.status(403).json({ success: false, message: "You are not assigned to this device" })
       }
 
       // Normalize status
@@ -522,8 +535,8 @@ const getDeviceStatus = asyncHandler(async (req, res) => {
     }
 
     // If no serialNumber provided, get status for all devices
-    const devices = await Device.find({})
-      .select('name serialNumber type status lastSeen lastStatusCheck batteryLevel signalStrength firmware location')
+    const devices = await Device.find(req.user.role === "admin" ? {} : { assignedToUser: req.user._id })
+      .select('name serialNumber type status lastSeen lastStatusCheck batteryLevel signalStrength firmware location assignedToUser')
       .lean();
 
     const deviceStatuses = devices.map(device => {
@@ -590,6 +603,9 @@ const getDeviceStatusBySerial = asyncHandler(async (req, res, next) => {
         success: false,
         message: `Device not found with serial number: ${serialNumber}`,
       });
+    }
+    if (req.user.role !== "admin" && String(device.assignedToUser) !== String(req.user._id)) {
+      return next(new ErrorResponse("You are not assigned to this device", 403));
     }
 
     // Build response object

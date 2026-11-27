@@ -26,7 +26,7 @@ function getUserPermissions(role) {
  * @param {object} [additionalPayload={}] - Optional additional data.
  * @returns {string} The signed JWT.
  */
-const createSecretToken = (id, additionalPayload = {}) => {
+const createSecretToken = (id, additionalPayload = {}, expiresIn = process.env.JWT_EXPIRES_IN || "24h") => {
   if (!process.env.TOKEN_KEY) {
     throw new Error("TOKEN_KEY environment variable is not set");
   }
@@ -38,7 +38,8 @@ const createSecretToken = (id, additionalPayload = {}) => {
   };
 
   return jwt.sign(payload, process.env.TOKEN_KEY, {
-    expiresIn: process.env.JWT_EXPIRES_IN || "24h",
+    algorithm: "HS256",
+    expiresIn,
     issuer: process.env.JWT_ISSUER || "iot-backend",
     audience: process.env.JWT_AUDIENCE || "iot-users",
   });
@@ -51,17 +52,16 @@ const userAuthMiddleware = async (req, res, next) => {
   try {
     const { User } = getModels();
     const authHeader = req.headers["authorization"];
-    let token = authHeader && authHeader.split(" ")[1];
-
-    if (!token && req.cookies && req.cookies.token) {
-      token = req.cookies.token;
-    }
+    const bearerToken = authHeader && authHeader.split(" ")[1];
+    // Prefer the HttpOnly session cookie; retain bearer auth for non-browser clients.
+    const token = req.cookies?.bonaa_session || req.cookies?.token || (bearerToken !== "cookie-session" ? bearerToken : null);
 
     if (!token) {
       return next(new ErrorResponse("Unauthorized: No token provided.", 401, errorCodes.NO_TOKEN));
     }
 
     const decodedToken = jwt.verify(token, process.env.TOKEN_KEY, {
+      algorithms: ["HS256"],
       issuer: process.env.JWT_ISSUER || "iot-backend",
       audience: process.env.JWT_AUDIENCE || "iot-users",
     });
@@ -70,7 +70,7 @@ const userAuthMiddleware = async (req, res, next) => {
       return next(new ErrorResponse("Invalid user ID format.", 400, errorCodes.INVALID_USER_ID));
     }
 
-    const user = await User.findById(decodedToken.id).select("-password -loginAttempts -lockUntil").lean();
+    const user = await User.findById(decodedToken.id).select("-password -loginAttempts +lockUntil +tokenVersion").lean();
 
     if (!user) {
       return next(new ErrorResponse("Forbidden: User not found.", 404, errorCodes.USER_NOT_FOUND));
@@ -78,6 +78,10 @@ const userAuthMiddleware = async (req, res, next) => {
 
     if (!user.isActive) {
       return next(new ErrorResponse("Forbidden: User account is inactive.", 403, errorCodes.USER_INACTIVE));
+    }
+
+    if (decodedToken.tokenVersion !== (user.tokenVersion || 0)) {
+      return next(new ErrorResponse("Session expired. Please sign in again.", 401, errorCodes.INVALID_TOKEN));
     }
 
     if (user.lockUntil && user.lockUntil > new Date()) {
@@ -151,7 +155,11 @@ const userVerification = (req, res, next) => {
   const token = req.cookies.token;
   if (token) {
     try {
-      jwt.verify(token, process.env.TOKEN_KEY);
+      jwt.verify(token, process.env.TOKEN_KEY, {
+        algorithms: ["HS256"],
+        issuer: process.env.JWT_ISSUER || "iot-backend",
+        audience: process.env.JWT_AUDIENCE || "iot-users",
+      });
       console.log("[Auth] Token verified successfully.");
     } catch (err) {
       console.error("[Auth] Token verification failed:", err.message);

@@ -2,9 +2,6 @@ import { API_ROOT } from "../config/api"
 
 const API_BASE_URL = API_ROOT
 
-// Function to get the JWT token from localStorage (or wherever you store it)
-const getToken = () => localStorage.getItem('jwtToken');
-
 // Generic API call function
 const apiCall = async (endpoint, method = 'GET', data = null) => {
     const url = `${API_BASE_URL}${endpoint}`;
@@ -13,14 +10,10 @@ const apiCall = async (endpoint, method = 'GET', data = null) => {
         'Accept': 'application/json',
     };
 
-    const token = getToken();
-    if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-    }
-
     const config = {
         method,
         headers,
+        credentials: 'include',
     };
 
     if (data) {
@@ -35,7 +28,6 @@ const apiCall = async (endpoint, method = 'GET', data = null) => {
             console.error('Authentication or Authorization failed. Redirecting to login.');
             // Implement your logout/redirect logic here
             // For now, let's just clear token and refresh
-            localStorage.removeItem('jwtToken');
             window.location.reload(); // Simple reload to force re-auth
             return null; // Prevent further processing
         }

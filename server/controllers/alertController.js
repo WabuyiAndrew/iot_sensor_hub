@@ -65,6 +65,7 @@ const getAllAlerts = asyncHandler(async (req, res, next) => {
   } = req.query
 
   const query = {}
+  let accessibleEntityIds = null
 
   // 🎯 FIX: Role-based access control for alerts (with zero-result safety check)
   if (req.user.role === "user" || req.user.role === "technician") {
@@ -75,7 +76,7 @@ const getAllAlerts = asyncHandler(async (req, res, next) => {
     const userTankIds = userTanks.map((t) => t._id)
 
     // Combine entity IDs for filtering
-    const accessibleEntityIds = [...userDeviceIds, ...userTankIds, req.user._id]
+    accessibleEntityIds = [...userDeviceIds, ...userTankIds, req.user._id].map((entityId) => entityId.toString())
 
     // 🚨 CRITICAL FIX: If user has no entities, force zero results
     if (accessibleEntityIds.length === 0) {
@@ -92,9 +93,9 @@ const getAllAlerts = asyncHandler(async (req, res, next) => {
   
   // NOTE: relatedEntityId filtering must be compatible with the role filter above
   if (relatedEntityId && mongoose.Types.ObjectId.isValid(relatedEntityId)) {
-    // If a specific ID is requested, it overrides the list filter for that entity ID.
-    // However, if the user has no access (due to the CRITICAL FIX above), this query will still return nothing.
-    query["relatedEntities.entityId"] = relatedEntityId
+    query["relatedEntities.entityId"] = accessibleEntityIds && !accessibleEntityIds.includes(relatedEntityId)
+      ? { $in: [] }
+      : relatedEntityId
   }
 
   // Add date range filtering for timestamp
@@ -111,33 +112,37 @@ const getAllAlerts = asyncHandler(async (req, res, next) => {
   }
 
   if (search) {
+    const safeSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").slice(0, 100)
     query.$or = [
-      { message: { $regex: search, $options: "i" } },
-      { code: { $regex: search, $options: "i" } },
-      { "relatedEntities.entityName": { $regex: search, $options: "i" } },
+      { message: { $regex: safeSearch, $options: "i" } },
+      { code: { $regex: safeSearch, $options: "i" } },
+      { "relatedEntities.entityName": { $regex: safeSearch, $options: "i" } },
     ]
   }
 
-  const skip = (Number.parseInt(page) - 1) * Number.parseInt(limit)
+  const pageNumber = Math.max(1, Number.parseInt(page) || 1)
+  const pageSize = Math.min(100, Math.max(1, Number.parseInt(limit) || 20))
+  const safeSortBy = ["timestamp", "severity", "status", "type"].includes(sortBy) ? sortBy : "timestamp"
+  const skip = (pageNumber - 1) * pageSize
   const sortObj = {}
-  sortObj[sortBy] = sortOrder === "desc" ? -1 : 1
+  sortObj[safeSortBy] = sortOrder === "desc" ? -1 : 1
 
   const totalCount = await Alert.countDocuments(query)
-  const totalPages = Math.ceil(totalCount / Number.parseInt(limit))
+  const totalPages = Math.ceil(totalCount / pageSize)
 
-  const alerts = await Alert.find(query).sort(sortObj).limit(Number.parseInt(limit)).skip(skip).lean()
+  const alerts = await Alert.find(query).sort(sortObj).limit(pageSize).skip(skip).lean()
 
   res.status(200).json({
     success: true,
     count: alerts.length,
     data: alerts,
     pagination: {
-      currentPage: Number.parseInt(page),
+      currentPage: pageNumber,
       totalPages,
       totalCount,
-      perPage: Number.parseInt(limit),
-      hasNextPage: Number.parseInt(page) < totalPages,
-      hasPrevPage: Number.parseInt(page) > 1,
+      perPage: pageSize,
+      hasNextPage: pageNumber < totalPages,
+      hasPrevPage: pageNumber > 1,
     },
   })
 })
@@ -203,7 +208,7 @@ const getAlertById = asyncHandler(async (req, res, next) => {
 const updateAlert = asyncHandler(async (req, res, next) => {
   const { Alert, Device, TankType } = getAlertModels()
   const { id } = req.params
-  const { status, resolvedBy, resolvedAt, ...rest } = req.body 
+  const { status, resolvedBy, resolvedAt } = req.body
 
   if (!mongoose.Types.ObjectId.isValid(id)) {
     return next(new ErrorResponse("Invalid alert ID format", 400))
@@ -259,8 +264,7 @@ const updateAlert = asyncHandler(async (req, res, next) => {
     if (resolvedAt !== undefined) alert.resolvedAt = resolvedAt
   }
 
-  // Apply other updates
-  Object.assign(alert, rest)
+  // Keep the update surface narrow so clients cannot overwrite alert ownership or metadata.
 
   await alert.save()
 

@@ -254,7 +254,6 @@ const updateTankType = async (req, res, next) => {
 
     console.log(`\n🔧 [${requestId}] ===== UPDATING TANK =====`);
     console.log(`[${requestId}] Tank ID: ${id}`);
-    console.log(`[${requestId}] Request body:`, JSON.stringify(req.body, null, 2));
 
     const tankType = await TankType.findById(id);
     if (!tankType) {

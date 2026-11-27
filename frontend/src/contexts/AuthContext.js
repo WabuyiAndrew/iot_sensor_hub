@@ -177,9 +177,8 @@ export const AuthProvider = ({ children }) => {
     }
   }, [])
 
-  const login = (token, rememberMe = false, userData = null) => {
-    if (!token) throw new Error("A session token is required to sign in.")
-    // Set cookie with appropriate expiration
+  const login = (_token, rememberMe = false, userData = null) => {
+    // Nonsecret marker for legacy UI checks; the JWT remains HttpOnly.
     const cookieOptions = {
       path: "/",
       maxAge: rememberMe ? 3600 * 24 * 30 : 3600 * 24, // 30 days if remember me, otherwise 1 day
@@ -187,15 +186,16 @@ export const AuthProvider = ({ children }) => {
       sameSite: "lax",
     }
 
-    setCookie("token", token, cookieOptions)
+    setCookie("token", "cookie-session", cookieOptions)
     setIsAuthenticated(true)
     setUser(userData)
     setLoadingAuth(false)
     isManuallyLoggingOut.current = false
   }
 
-  const logout = () => {
+  const logout = async () => {
     isManuallyLoggingOut.current = true
+    try { await axiosInstance.post("/api/users/logout") } catch (error) { console.warn("Server logout could not be confirmed") }
     removeCookie("token", { path: "/" })
     setIsAuthenticated(false)
     setUser(null)

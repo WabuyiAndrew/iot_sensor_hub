@@ -1,6 +1,5 @@
 const express = require("express")
 const router = express.Router()
-const rateLimit = require("express-rate-limit")
 const asyncHandler = require("../middleware/asyncHandler")
 const { userAuthMiddleware, authorizeRoles } = require("../middleware/AuthMiddleware")
 const { ErrorResponse } = require("../utils/errorResponse")
@@ -31,15 +30,7 @@ const { processSensorData } = require("../services/sensorDataProcessor")
 
 const { clearThresholdCache, getCachedThresholds, loadThresholds } = require("../services/alertGenerator")
 
-// Rate limiting for public sensor data
-const sensorDataLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100,
-  message: "Too many sensor data requests from this IP, please try again later.",
-})
-
-// --- Public routes ---
-router.get("/sensor-data", sensorDataLimiter, getRawSensorDataPaginated)
+// --- Public health endpoint ---
 
 router.get(
   "/health",
@@ -55,6 +46,7 @@ router.get(
 
 // --- Authenticated routes ---
 router.use(userAuthMiddleware)
+router.get("/sensor-data", getRawSensorDataPaginated)
 
 // 1️⃣ Analytics routes (specific first)
 router.get("/analytic-data", getAnalyticSensorData)

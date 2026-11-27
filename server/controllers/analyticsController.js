@@ -1,6 +1,13 @@
 const { ErrorResponse } = require("../utils/errorResponse");
 const asyncHandler = require("../middleware/asyncHandler");
 const externalApiService = require("../services/externalApiService");
+const Device = require("../models/Device");
+
+const ensureDeviceAccess = async (req, deviceNumber) => {
+  if (req.user?.role === "admin") return true
+  if (!deviceNumber) return false
+  return Boolean(await Device.exists({ serialNumber: deviceNumber, assignedToUser: req.user._id }))
+}
 
 /**
  * @desc Get analytic sensor data (alias for historical analytics)
@@ -16,6 +23,7 @@ exports.getAnalyticSensorData = asyncHandler(async (req, res, next) => {
   if (!deviceType || !req.query.startDate) {
     return next(new ErrorResponse("Missing required parameters: deviceType, startDate", 400));
   }
+  if (!(await ensureDeviceAccess(req, deviceNumber))) return next(new ErrorResponse("Device access denied", 403))
 
   // Pass these parameters to the main historical analytics handler
   req.query.deviceType = deviceType;
@@ -37,6 +45,7 @@ exports.getHistoricalAnalytics = asyncHandler(async (req, res, next) => {
   if (!deviceType || !startDate) {
     return next(new ErrorResponse("Missing required parameters: deviceType, startDate", 400));
   }
+  if (!(await ensureDeviceAccess(req, deviceNumber))) return next(new ErrorResponse("Device access denied", 403))
 
   // Validate the date format
   const startDateObj = new Date(startDate);
@@ -85,6 +94,7 @@ exports.getHistoricalRange = asyncHandler(async (req, res, next) => {
   if (!deviceType) {
     return next(new ErrorResponse("Missing required parameter: deviceType", 400));
   }
+  if (!(await ensureDeviceAccess(req, deviceNumber))) return next(new ErrorResponse("Device access denied", 403))
   
   if (!from || !to) {
     return next(new ErrorResponse("Missing required parameters: from and to dates", 400));

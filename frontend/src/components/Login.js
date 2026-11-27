@@ -36,11 +36,11 @@ export default function Login() {
         { withCredentials: true, headers: { "Content-Type": "application/json", Accept: "application/json" } },
       )
 
-      if (!data?.success || !data.token) {
+      if (!data?.success || !data.user) {
         throw new Error(data?.message || "Sign in failed. Check your details and try again.")
       }
 
-      login(data.token, rememberMe, data.user)
+      login(null, rememberMe, data.user)
       toast.success("Signed in successfully.")
       const destination = location.state?.from?.pathname || (data.user?.role === "admin" ? "/dashboard" : "/my-dashboard")
       navigate(destination, { replace: true })

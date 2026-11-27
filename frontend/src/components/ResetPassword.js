@@ -18,9 +18,10 @@ const ResetPassword = () => {
   const { axiosInstance } = useAuth() // Use the axiosInstance from the context
 
   const token = searchParams.get("token")
+  const userId = searchParams.get("userId")
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !userId) {
       toast.error("Invalid or missing password reset token.")
       navigate("/login")
     }
@@ -30,6 +31,11 @@ const ResetPassword = () => {
     e.preventDefault()
     setIsLoading(true)
 
+    if (newPassword.length < 12 || newPassword.length > 128) {
+      toast.error("Use a password between 12 and 128 characters.")
+      setIsLoading(false)
+      return
+    }
     if (newPassword !== confirmPassword) {
       toast.error("Passwords do not match.")
       setIsLoading(false)
@@ -40,6 +46,7 @@ const ResetPassword = () => {
       // Use the authenticated axios instance for the API call
       const response = await axiosInstance.post(`/api/users/reset-password`, {
         token,
+        userId,
         newPassword,
       })
 
@@ -59,7 +66,7 @@ const ResetPassword = () => {
     }
   }
 
-  if (!token) {
+  if (!token || !userId) {
     return null; // Don't render the form if there is no token. The useEffect will handle redirection.
   }
 

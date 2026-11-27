@@ -26,9 +26,11 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: [true, "Password is required"],
-      minlength: [6, "Password must be at least 6 characters"],
+      minlength: [12, "Password must be at least 12 characters"],
+      maxlength: [128, "Password cannot exceed 128 characters"],
       select: false, // Don't include password in queries by default
     },
+    tokenVersion: { type: Number, default: 0 },
     fullName: {
       type: String,
       trim: true,

@@ -10,13 +10,12 @@ const errorHandler = (err, req, res, next) => {
   // Enhanced logging with request context
   const requestInfo = {
     method: req.method,
-    url: req.originalUrl,
+    url: req.path,
     ip: req.ip,
     userAgent: req.get("User-Agent"),
     requestId: req.requestId,
     user: req.user?.username || "anonymous",
-    body: req.method === "POST" ? JSON.stringify(req.body).substring(0, 500) : undefined,
-    query: Object.keys(req.query).length > 0 ? JSON.stringify(req.query) : undefined,
+    // Request bodies and query values are intentionally omitted because they can contain credentials and reset tokens.
   }
 
   console.error(`❌ Error: ${err.message}`.red)

@@ -38,6 +38,7 @@ if (missingFunctions.length > 0) {
 const {
   createUser,
   loginUser,
+  logoutUser,
   getAllUsers,
   getUserById,
   updateUser,
@@ -89,12 +90,14 @@ const {
 router.post("/login", loginUser)
 router.post("/verify", userVerification)
 router.post("/forgot-password", forgotPassword)
+router.post("/reset-password", resetPassword)
 router.post("/reset-password/:token", resetPassword)
 
 // =========================================================================
 // PROTECTED ROUTES (Authentication required)
 // =========================================================================
 router.use(userAuthMiddleware)
+router.post("/logout", logoutUser)
 
 // User profile routes
 router.get("/profile", authorizeRoles("user", "admin"), getLoggedInUser)

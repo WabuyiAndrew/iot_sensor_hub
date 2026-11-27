@@ -3,6 +3,7 @@
 const WebSocket = require("ws");
 const jwt = require('jsonwebtoken'); // For authenticating WebSocket connections
 const ErrorResponse = require("../utils/errorResponse"); // Ensure this path is correct
+const User = require("../models/user");
 
 let wss; // WebSocket Server instance
 const connectedClients = new Map(); // Map to store connected clients by user ID
@@ -14,21 +15,14 @@ const connectedClients = new Map(); // Map to store connected clients by user ID
  * @returns {string|null} The extracted JWT token or null if not found.
  */
 const extractTokenFromRequest = (req) => {
-  const urlParams = new URLSearchParams(req.url.split('?')[1]);
-  const tokenFromQuery = urlParams.get('token');
-  if (tokenFromQuery) {
-    return tokenFromQuery;
-  }
-
   const cookieHeader = req.headers.cookie;
   if (cookieHeader) {
       const cookies = cookieHeader.split(';').map(c => c.trim()).reduce((acc, curr) => {
           const [key, value] = curr.trim().split('=');
           acc[key] = value;
+          return acc;
       }, {});
-      if (cookies.jwt) { // Assuming your JWT cookie is named 'jwt'
-          return cookies.jwt;
-      }
+      if (cookies.bonaa_session) return decodeURIComponent(cookies.bonaa_session);
   }
 
   const authHeader = req.headers.authorization;
@@ -45,14 +39,15 @@ const extractTokenFromRequest = (req) => {
  * @param {string} type - The type of event (e.g., 'tankStatusUpdate', 'alert').
  * @param {object} payload - The data associated with the event.
  */
-const broadcastMessage = (type, payload) => {
+const broadcastMessage = (type, payload, ownerId = null) => {
   if (wss && wss.clients) {
     wss.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN && client.isAuthenticated) {
+      if (client.readyState === WebSocket.OPEN && client.isAuthenticated &&
+        (client.role === "admin" || (ownerId && client.userId === String(ownerId)))) {
         client.send(JSON.stringify({ type, payload }));
       }
     });
-    console.log(`Broadcasted message of type '${type}':`, payload);
+    console.log(`Broadcasted authorized message of type '${type}'.`);
   } else {
     console.warn("WebSocket Server (wss) not initialized or no clients to broadcast to.");
   }
@@ -67,8 +62,9 @@ class RealTimeService {
    * @param {object} data - The updated tank status data.
    */
   static emitTankStatusUpdate(tankId, data) {
-    broadcastMessage(`tankStatus:${tankId}`, data);
-    broadcastMessage("globalTankStatusUpdate", { tankId, ...data });
+    const ownerId = data?.assignedToUser?._id || data?.assignedToUser || data?.createdBy?._id || data?.createdBy || null
+    broadcastMessage(`tankStatus:${tankId}`, data, ownerId);
+    broadcastMessage("globalTankStatusUpdate", { tankId, ...data }, ownerId);
     console.log(`Emitted tankStatusUpdate for ${tankId}:`, data);
   }
 
@@ -106,10 +102,17 @@ exports.initWebSocket = (server) => {
     }
 
     try {
-      const decoded = jwt.verify(token, process.env.TOKEN_KEY);
-      const userId = decoded.userId;
+      const decoded = jwt.verify(token, process.env.TOKEN_KEY, {
+        algorithms: ["HS256"],
+        issuer: process.env.JWT_ISSUER || "iot-backend",
+        audience: process.env.JWT_AUDIENCE || "iot-users",
+      });
+      const user = await User.findById(decoded.id).select("+tokenVersion").lean()
+      if (!user || !user.isActive || decoded.tokenVersion !== (user.tokenVersion || 0)) throw new Error("Invalid session")
+      const userId = user._id.toString();
 
       ws.userId = userId;
+      ws.role = user.role;
       ws.isAuthenticated = true;
       connectedClients.set(userId, ws);
 

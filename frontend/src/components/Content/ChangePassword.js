@@ -2,6 +2,8 @@ import { FaLock, FaArrowLeft } from "react-icons/fa";
 import { useState } from "react";
 import { useNavigate} from "react-router-dom";
 import { motion} from "framer-motion";
+import { useAuth } from "../../contexts/AuthContext";
+import { toast } from "react-hot-toast";
 
 const ChangePassword = () => {
   const [form, setForm] = useState({
@@ -11,15 +13,28 @@ const ChangePassword = () => {
   });
 
   const navigate = useNavigate();
+  const { axiosInstance, logout } = useAuth();
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    // Handle password change
+    if (form.newPassword !== form.confirmPassword) return toast.error("New passwords do not match.");
+    if (form.newPassword.length < 12) return toast.error("Use at least 12 characters for your new password.");
+    try {
+      await axiosInstance.put("/api/users/change-password", {
+        currentPassword: form.currentPassword,
+        newPassword: form.newPassword,
+      });
+      toast.success("Password updated. Please sign in again.");
+      await logout();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      toast.error(error.response?.data?.error || error.response?.data?.message || "Could not update password.");
+    }
   };
 
   return (
@@ -73,6 +88,8 @@ const ChangePassword = () => {
                   </label>
                   <input
                     type="password"
+                    required
+                    autoComplete="current-password"
                     name="currentPassword"
                     value={form.currentPassword}
                     onChange={handleChange}
@@ -89,6 +106,9 @@ const ChangePassword = () => {
                   </label>
                   <input
                     type="password"
+                    required
+                    minLength={12}
+                    autoComplete="new-password"
                     name="newPassword"
                     value={form.newPassword}
                     onChange={handleChange}
@@ -105,6 +125,9 @@ const ChangePassword = () => {
                   </label>
                   <input
                     type="password"
+                    required
+                    minLength={12}
+                    autoComplete="new-password"
                     name="confirmPassword"
                     value={form.confirmPassword}
                     onChange={handleChange}

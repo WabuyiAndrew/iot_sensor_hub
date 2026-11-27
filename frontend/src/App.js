@@ -1,10 +1,13 @@
 "use client"
 
-import { BrowserRouter } from "react-router-dom"
+import { BrowserRouter, Link } from "react-router-dom"
 import { AnimatePresence } from "framer-motion"
 import { Route, Routes, useLocation } from "react-router-dom"
 import { CookiesProvider } from "react-cookie"
 import { Toaster } from "react-hot-toast"
+import axios from "axios"
+
+axios.defaults.withCredentials = true
 
 // Context Providers
 import ErrorBoundary from "./components/ErrorBoundary"
@@ -80,31 +83,19 @@ function RoutesWithAnimation() {
           <Route
             path="*"
             element={
-              <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950 flex items-center justify-center">
-                <div className="text-center p-8 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 dark:border-gray-700/50">
-                  <h1 className="text-8xl font-bold text-transparent bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text mb-4">
-                    404
-                  </h1>
-                  <h2 className="text-3xl font-semibold text-gray-800 dark:text-white mb-4">Page Not Found</h2>
-                  <p className="text-gray-600 dark:text-gray-300 mb-8 max-w-md">
-                    The page you're looking for doesn't exist or has been moved.
-                  </p>
-                  <div className="flex gap-4 justify-center">
-                    <button
-                      onClick={() => window.history.back()}
-                      className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg hover:from-blue-700 hover:to-purple-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:scale-105"
-                    >
-                      Go Back
-                    </button>
-                    <button
-                      onClick={() => (window.location.href = "/")}
-                      className="px-6 py-3 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:scale-105"
-                    >
-                      Home
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <main className="site-page site-not-found">
+                <section className="site-not-found-card" aria-labelledby="not-found-title">
+                  <Link className="site-brand site-not-found-brand" to="/" aria-label="bonaa home">
+                    <span className="site-brand-mark" aria-hidden="true">b</span>
+                    <span>bonaa<small>CONNECTED IOT PLATFORM</small></span>
+                  </Link>
+                  <p className="site-kicker"><span /> PAGE NOT FOUND</p>
+                  <p className="site-not-found-code" aria-hidden="true">404</p>
+                  <h1 id="not-found-title">This page isn’t connected.</h1>
+                  <p className="site-not-found-copy">The address may be incorrect, or the page may have moved.</p>
+                  <Link className="site-button site-button-yellow" to="/">Return to bonaa</Link>
+                </section>
+              </main>
             }
           />
         </Routes>

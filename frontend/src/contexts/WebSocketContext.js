@@ -193,8 +193,6 @@ export const WebSocketProvider = ({ children }) => {
           console.log("Auth message being sent:", {
             type: authMessage.type,
             tokenExists: !!token,
-            tokenLength: token?.length,
-            tokenStart: token?.substring(0, 20) + "...",
             userId: authMessage.userId,
             timestamp: authMessage.timestamp,
           })
@@ -223,7 +221,6 @@ export const WebSocketProvider = ({ children }) => {
                 isAuthenticated: isAuthenticatedRef.current,
                 wsState: wsRef.current?.readyState,
                 wsBufferedAmount: wsRef.current?.bufferedAmount,
-                token: token?.substring(0, 20) + "...",
                 connectionTime: Date.now() - authMessage.timestamp,
               })
               console.log("[[andy] No auth-success or auth-error message received from backend")

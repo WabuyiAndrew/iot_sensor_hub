@@ -89,6 +89,49 @@ let optimizationCompleted = false
 
 const app = express()
 app.set("trust proxy", 1)
+const allowedClientOrigins = [
+  ...(process.env.CLIENT_URL || "").split(",").map((value) => value.trim()).filter(Boolean),
+  "https://bonaa.onrender.com", "https://bonaa.com",
+  "http://localhost:3000", "http://localhost:3001", "http://localhost:3002",
+]
+
+let limiterNamespace = 0
+const createMongoRateLimitStore = (namespace) => {
+  const collectionName = "api_rate_limit_buckets"
+  return {
+    windowMs: 15 * 60 * 1000,
+    async init(options) {
+      this.windowMs = options.windowMs
+      try { await mongoose.connection.collection(collectionName).createIndex({ resetAt: 1 }, { expireAfterSeconds: 0 }) } catch (error) {
+        logger.warn("Could not initialize rate-limit TTL index", { message: error.message })
+      }
+    },
+    async increment(key) {
+      const now = new Date()
+      const resetAt = new Date(now.getTime() + this.windowMs)
+      const bucketId = `${namespace}:${key}`
+      const result = await mongoose.connection.collection(collectionName).findOneAndUpdate(
+        { _id: bucketId },
+        [{ $set: {
+          hits: { $cond: [{ $gt: ["$resetAt", now] }, { $add: [{ $ifNull: ["$hits", 0] }, 1] }, 1] },
+          resetAt: { $cond: [{ $gt: ["$resetAt", now] }, "$resetAt", resetAt] },
+        } }],
+        { upsert: true, returnDocument: "after" },
+      )
+      const bucket = result.value || result
+      return { totalHits: bucket.hits, resetTime: bucket.resetAt }
+    },
+    async decrement(key) {
+      await mongoose.connection.collection(collectionName).updateOne(
+        { _id: `${namespace}:${key}` },
+        [{ $set: { hits: { $max: [0, { $subtract: ["$hits", 1] }] } } }],
+      )
+    },
+    async resetKey(key) {
+      await mongoose.connection.collection(collectionName).deleteOne({ _id: `${namespace}:${key}` })
+    },
+  }
+}
 
 // Apply CORS before rate limits and response caches so early responses,
 // including cached API responses, retain the required CORS headers.
@@ -96,15 +139,7 @@ app.use(
   cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true)
-      const allowedOrigins = [
-        ...(process.env.CLIENT_URL || "").split(",").map((value) => value.trim()).filter(Boolean),
-        "https://bonaa.onrender.com",
-        "https://bonaa.com",
-        "http://localhost:3000",
-        "http://localhost:3001",
-        "http://localhost:3002",
-      ].filter(Boolean)
-      const isAllowed = allowedOrigins.some((allowed) => {
+      const isAllowed = allowedClientOrigins.some((allowed) => {
         if (typeof allowed === "string") return allowed === origin
         if (allowed instanceof RegExp) return allowed.test(origin)
         return false
@@ -123,6 +158,17 @@ app.use(
   }),
 )
 
+// Validate cookie-authenticated writes to prevent cross-site request forgery.
+app.use((req, res, next) => {
+  const isWrite = !["GET", "HEAD", "OPTIONS"].includes(req.method)
+  const hasSessionCookie = (req.headers.cookie || "").includes("bonaa_session=")
+  const origin = req.get("Origin")
+  if (isWrite && hasSessionCookie && (!origin || !allowedClientOrigins.includes(origin))) {
+    return res.status(403).json({ success: false, error: "Request origin is not allowed" })
+  }
+  next()
+})
+
 // Increase EventEmitter limits to prevent memory leak warnings
 require('events').EventEmitter.defaultMaxListeners = 20
 mongoose.connection.setMaxListeners(20)
@@ -135,6 +181,7 @@ const createRateLimit = (windowMs, max, message, options = {}) => {
   return rateLimit({
     windowMs,
     max,
+    store: createMongoRateLimitStore(`limiter-${++limiterNamespace}`),
     ...options,
     message: { error: message, retryAfter: Math.ceil(windowMs / 1000) },
     standardHeaders: true,
@@ -153,6 +200,8 @@ const createRateLimit = (windowMs, max, message, options = {}) => {
 // Apply rate limits
 app.use("/api/sensor/raw-data", createRateLimit(60 * 1000, 500, "Too many sensor data submissions"))
 app.use("/api/users/login", createRateLimit(15 * 60 * 1000, 10, "Too many login attempts", { skipSuccessfulRequests: true }))
+app.use("/api/users/forgot-password", createRateLimit(15 * 60 * 1000, 5, "Too many password reset requests"))
+app.use("/api/users/reset-password", createRateLimit(15 * 60 * 1000, 10, "Too many password reset attempts"))
 app.use("/api/users/profile", createRateLimit(60 * 1000, 60, "Too many profile requests"))
 app.use("/api/proxy", createRateLimit(60 * 1000, 100, "Too many proxy requests"))
 app.use("/api/", createRateLimit(15 * 60 * 1000, 1200, "Too many API requests"))
@@ -476,6 +525,10 @@ app.use(
         styleSrc: ["'self'", "'unsafe-inline'"],
         scriptSrc: ["'self'"],
         imgSrc: ["'self'", "data:", "https:"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+        formAction: ["'self'"],
       },
     },
     crossOriginEmbedderPolicy: false,
@@ -510,7 +563,7 @@ app.use(
       
       const logData = {
         method: tokens.method(req, res),
-        url: tokens.url(req, res),
+        url: req.originalUrl.split("?")[0],
         status: tokens.status(req, res),
         contentLength: tokens.res(req, res, 'content-length'),
         responseTime: tokens['response-time'](req, res),
@@ -522,7 +575,7 @@ app.use(
       return [
         `[${requestId}]`,
         tokens.method(req, res),
-        tokens.url(req, res),
+        req.originalUrl.split("?")[0],
         tokens.status(req, res),
         tokens.res(req, res, "content-length"),
         "-",
@@ -830,7 +883,7 @@ app.use(errorHandler)
 app.use("*", (req, res) => {
   logger.warn('Route not found', {
     method: req.method,
-    url: req.originalUrl,
+    url: req.path,
     ip: req.ip,
     requestId: req.requestId
   })
@@ -853,7 +906,7 @@ app.use("*", (req, res) => {
   
   res.status(404).json({
     success: false,
-    message: `Route ${req.originalUrl} not found`,
+    message: `Route ${req.path} not found`,
     method: req.method,
     timestamp: new Date().toISOString(),
     requestId: req.requestId,
@@ -890,6 +943,7 @@ const wss = new WebSocket.Server({
   perMessageDeflate: false,
   maxPayload: 1024 * 1024,
   verifyClient: (info) => {
+    if (info.origin && !allowedClientOrigins.includes(info.origin)) return false
     if (wss.clients.size >= 100) {
       console.warn("🚫 WebSocket connection limit reached")
       return false
@@ -904,15 +958,19 @@ const authenticatedClients = new Map()
 const authenticateWebSocketClient = async (token) => {
   try {
     if (!token) return null
-    const jwtSecret = process.env.JWT_SECRET || process.env.TOKEN_KEY
+    const jwtSecret = process.env.TOKEN_KEY
     if (!jwtSecret) {
       throw new Error('JWT secret not configured')
     }
 
-    const decoded = jwt.verify(token, jwtSecret)
-    const user = await User.findById(decoded.id).select("-password").lean().maxTimeMS(5000)
+    const decoded = jwt.verify(token, jwtSecret, {
+      algorithms: ["HS256"],
+      issuer: process.env.JWT_ISSUER || "iot-backend",
+      audience: process.env.JWT_AUDIENCE || "iot-users",
+    })
+    const user = await User.findById(decoded.id).select("-password +tokenVersion").lean().maxTimeMS(5000)
 
-    return user && user.isActive && (!user.lockUntil || user.lockUntil <= new Date()) ? user : null
+    return user && user.isActive && decoded.tokenVersion === (user.tokenVersion || 0) && (!user.lockUntil || user.lockUntil <= new Date()) ? user : null
   } catch (error) {
     logger.warn('WebSocket authentication failed', { error: error.message })
     return null
@@ -940,7 +998,7 @@ wss.on("connection", (ws, req) => {
         }
 
         try {
-          const jwtSecret = process.env.JWT_SECRET || process.env.TOKEN_KEY
+          const jwtSecret = process.env.TOKEN_KEY
           if (!jwtSecret) {
             ws.send(JSON.stringify({
               type: "auth-error",
@@ -949,9 +1007,15 @@ wss.on("connection", (ws, req) => {
             return
           }
 
-          const decoded = jwt.verify(data.token, jwtSecret)
-          const user = await User.findById(decoded.id)
-          if (!user) {
+          const cookieToken = (req.headers.cookie || "").split(";").map((part) => part.trim()).find((part) => part.startsWith("bonaa_session="))?.slice("bonaa_session=".length)
+          const wsToken = data.token === "cookie-session" ? cookieToken : (cookieToken || data.token)
+          const decoded = jwt.verify(wsToken, jwtSecret, {
+            algorithms: ["HS256"],
+            issuer: process.env.JWT_ISSUER || "iot-backend",
+            audience: process.env.JWT_AUDIENCE || "iot-users",
+          })
+          const user = await User.findById(decoded.id).select("+tokenVersion")
+          if (!user || !user.isActive || decoded.tokenVersion !== (user.tokenVersion || 0)) {
             ws.send(JSON.stringify({
               type: "auth-error",
               message: "User not found",
