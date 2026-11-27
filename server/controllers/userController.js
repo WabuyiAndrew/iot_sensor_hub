@@ -38,6 +38,7 @@ const sendPlatformEmail = async ({ to, subject, html }) => {
         const emailError = new Error("Resend rejected the email request")
         emailError.status = response.status
         emailError.providerCode = typeof result.name === "string" ? result.name : "PROVIDER_REJECTED"
+        emailError.providerMessage = typeof result.message === "string" ? result.message.slice(0, 500) : null
         throw emailError
       }
       return { id: result.id || null }
@@ -343,6 +344,7 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
     const normalizedEmail = email.trim().toLowerCase()
     const user = await User.findOne({ emailid: normalizedEmail })
     if (!user) {
+      console.log(`[UserController] Password reset request did not match an account | Request ID: ${req.requestId}`)
       return res.status(200).json({
         success: true,
         message: passwordResetRequestMessage,
@@ -428,6 +430,7 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
         requestId: req.requestId,
         status: emailError.status || null,
         providerCode: emailError.providerCode || emailError.name || "EMAIL_SEND_FAILED",
+        providerMessage: emailError.providerMessage || null,
       })
       user.passwordResetToken = undefined
       user.passwordResetExpires = undefined
