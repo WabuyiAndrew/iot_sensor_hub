@@ -24,21 +24,39 @@ const createEmailTransporter = () => {
 
 const sendPlatformEmail = async ({ to, subject, html }) => {
   if (process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL) {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: process.env.RESEND_FROM_EMAIL, to: [to], subject, html }),
-    })
-    if (!response.ok) throw new Error(`Email provider returned HTTP ${response.status}`)
-    return response.json()
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000)
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from: process.env.RESEND_FROM_EMAIL, to: [to], subject, html }),
+        signal: controller.signal,
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const emailError = new Error("Resend rejected the email request")
+        emailError.status = response.status
+        emailError.providerCode = typeof result.name === "string" ? result.name : "PROVIDER_REJECTED"
+        throw emailError
+      }
+      return { id: result.id || null }
+    } finally {
+      clearTimeout(timeout)
+    }
   }
-  if (process.env.NODE_ENV === "production") throw new Error("Configure the Resend API key and verified sender for production email")
+  if (process.env.NODE_ENV === "production") {
+    const configError = new Error("Resend API key and verified sender are required in production")
+    configError.providerCode = "RESEND_NOT_CONFIGURED"
+    throw configError
+  }
   return createEmailTransporter().sendMail({ from: `bonaa IoT Platform <${process.env.SMTP_USER}>`, to, subject, html })
 }
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (character) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
 }[character]))
+const passwordResetRequestMessage = "We received your request. If an account matches that address, reset instructions may arrive by email. Check your inbox and spam folder; contact your administrator if nothing arrives in a few minutes."
 
 /**
  * @desc Create a new user
@@ -301,7 +319,7 @@ const loginUser = asyncHandler(async (req, res, next) => {
 
 
 /**
- * @desc Forgot password - Send reset link to admin
+ * @desc Send a password reset link to the account email
  * @route POST /api/users/forgot-password
  * @access Public
  */
@@ -314,11 +332,20 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
       return next(new ErrorResponse("Please provide email address", 400))
     }
 
-    const user = await User.findOne({ emailid: email })
+    const configuredClientUrl = (process.env.CLIENT_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:3002"))
+      .split(",")[0].trim().replace(/\/+$/, "")
+    if (!configuredClientUrl) throw new Error("CLIENT_URL is required to create password reset links")
+    const clientOrigin = new URL(configuredClientUrl)
+    if (process.env.NODE_ENV === "production" && clientOrigin.protocol !== "https:") {
+      throw new Error("CLIENT_URL must use HTTPS in production")
+    }
+
+    const normalizedEmail = email.trim().toLowerCase()
+    const user = await User.findOne({ emailid: normalizedEmail })
     if (!user) {
       return res.status(200).json({
         success: true,
-        message: "If the account exists, reset instructions will be sent to an administrator.",
+        message: passwordResetRequestMessage,
       })
     }
 
@@ -329,27 +356,22 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
     user.passwordResetExpires = Date.now() + 60 * 60 * 1000
     await user.save({ validateBeforeSave: false })
 
-    const adminUsers = await User.find({ role: "admin", isActive: true }).select("emailid fullName")
+    const resetUrlObject = new URL("/reset-password", clientOrigin.origin)
+    resetUrlObject.searchParams.set("token", resetToken)
+    resetUrlObject.searchParams.set("userId", user._id.toString())
+    const resetUrl = resetUrlObject.toString()
 
-    if (adminUsers.length === 0) {
-      console.error(`❌ [UserController] No admin users found for password reset notification`)
-      return res.status(200).json({ success: true, message: "If the account exists, reset instructions will be sent to an administrator." })
-    }
-
-    const clientUrl = (process.env.CLIENT_URL || "http://localhost:3000").split(",")[0].trim().replace(/\/+$/, "")
-    const resetUrl = `${clientUrl}/reset-password?token=${resetToken}&userId=${user._id}`
-
-    const adminEmailContent = `
+    const resetEmailContent = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center;">
           <h1 style="color: white; margin: 0; font-size: 28px;">Password Reset Request</h1>
         </div>
         
         <div style="padding: 30px; background-color: #f8f9fa;">
-          <h2 style="color: #333; margin-bottom: 20px;">Admin Action Required</h2>
+          <h2 style="color: #333; margin-bottom: 20px;">Reset your password</h2>
           
           <p style="color: #666; font-size: 16px; line-height: 1.6;">
-            A password reset has been requested for the following user:
+            We received a request to reset the password for your bonaa account.
           </p>
           
           <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #667eea;">
@@ -360,7 +382,7 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
           </div>
           
           <p style="color: #666; font-size: 16px; line-height: 1.6;">
-            As an administrator, you can reset this user's password by clicking the button below:
+            Use the button below to choose a new password. This link expires in one hour and can only be used once.
           </p>
           
           <div style="text-align: center; margin: 30px 0;">
@@ -372,7 +394,7 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
                      border-radius: 8px; 
                      font-weight: bold;
                      display: inline-block;">
-              Reset User Password
+            Reset my password
             </a>
           </div>
           
@@ -388,34 +410,34 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
         
         <div style="background-color: #333; padding: 20px; text-align: center;">
           <p style="color: #999; margin: 0; font-size: 14px;">
-            bonaa IoT Platform - Admin Notification System
+            bonaa IoT Platform - Account security
           </p>
         </div>
       </div>
     `
 
-    const emailPromises = adminUsers.map((admin) => sendPlatformEmail({
-      to: admin.emailid,
-      subject: "bonaa password reset request",
-      html: adminEmailContent,
-    }))
-
     try {
-      await Promise.all(emailPromises)
-      console.log(
-        `✅ [UserController] Password reset notification sent to ${adminUsers.length} admin(s) for user: ${email}`,
-      )
+      const providerResult = await sendPlatformEmail({
+        to: user.emailid,
+        subject: "Reset your bonaa password",
+        html: resetEmailContent,
+      })
+      console.log(`[UserController] Password reset email accepted by provider | Request ID: ${req.requestId} | Email ID: ${providerResult.id || providerResult.messageId || "unavailable"}`)
     } catch (emailError) {
-      console.error(`Password reset email delivery failed: ${emailError.message}`)
+      console.error("[UserController] Password reset email failed", {
+        requestId: req.requestId,
+        status: emailError.status || null,
+        providerCode: emailError.providerCode || emailError.name || "EMAIL_SEND_FAILED",
+      })
       user.passwordResetToken = undefined
       user.passwordResetExpires = undefined
       await user.save({ validateBeforeSave: false })
-      return res.status(200).json({ success: true, message: "If the account exists, reset instructions will be sent to an administrator." })
+      return res.status(200).json({ success: true, message: passwordResetRequestMessage })
     }
 
     res.status(200).json({
       success: true,
-    message: "If the account exists, reset instructions will be sent to an administrator.",
+      message: passwordResetRequestMessage,
     })
   } catch (error) {
     console.error(`❌ [UserController] Forgot password error: ${error.message} | Request ID: ${req.requestId}`)
@@ -519,7 +541,7 @@ const resetPassword = asyncHandler(async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      message: "Password reset successful. User has been notified.",
+      message: "Your password has been reset. You can now sign in with your new password.",
     })
   } catch (error) {
     console.error(`❌ [UserController] Reset password error: ${error.message} | Request ID: ${req.requestId}`)

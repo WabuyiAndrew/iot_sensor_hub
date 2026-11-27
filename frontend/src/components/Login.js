@@ -75,7 +75,6 @@ export default function Login() {
       )
       if (!data?.success) throw new Error(data?.message || "Unable to send a reset link.")
       setForgotPasswordStatus("success")
-      toast.success("Password reset link sent. Check your email.")
     } catch (error) {
       setForgotPasswordStatus("error")
     } finally {
@@ -103,14 +102,14 @@ export default function Login() {
             <div className="auth-mark"><PlatformMark size={23} /></div>
             <div className="auth-kicker">bonaa WORKSPACE</div>
             <h2>{showForgotPassword ? "Reset your password" : "Welcome back"}</h2>
-            <p>{showForgotPassword ? "Enter your account email and we’ll send you a reset link." : "Sign in to your connected operations workspace."}</p>
+            <p>{showForgotPassword ? "Enter your email address. If it matches an account, reset instructions may arrive by email." : "Sign in to your connected operations workspace."}</p>
           </div>
 
           {showForgotPassword ? (
             <form className="auth-form" onSubmit={handleForgotPassword}>
               <label className="auth-field"><span>Email address</span><span className="auth-input"><Mail size={17} /><input autoComplete="email" type="email" name="email" placeholder="you@company.com" value={forgotEmail} onChange={(event) => setForgotEmail(event.target.value)} required /></span></label>
-              {forgotPasswordStatus === "success" && <div className="auth-status success"><CheckCircle size={16} /> Reset link sent. Check your inbox.</div>}
-              {forgotPasswordStatus === "error" && <div className="auth-status error">We couldn’t send the link. Please try again.</div>}
+              {forgotPasswordStatus === "success" && <div className="auth-status success" role="status"><CheckCircle size={16} /><span>We received your request. If an account matches that address, reset instructions may arrive by email. Check your inbox and spam folder; contact your administrator if nothing arrives in a few minutes.</span></div>}
+              {forgotPasswordStatus === "error" && <div className="auth-status error" role="alert">We couldn’t process the request. Please try again shortly or contact your administrator.</div>}
               <button className="auth-submit" type="submit" disabled={isLoading}>{isLoading ? <><Loader2 size={16} className="auth-spin" /> Sending link…</> : <>Send reset link <ArrowRight size={16} /></>}</button>
               <button className="auth-back-button" type="button" onClick={() => { setShowForgotPassword(false); setForgotPasswordStatus(null) }}>Return to sign in</button>
             </form>

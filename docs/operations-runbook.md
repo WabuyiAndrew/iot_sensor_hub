@@ -56,6 +56,7 @@ This runbook covers the current Render-style deployment. Confirm actual service 
 1. Confirm `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are configured in the backend environment.
 2. Check sender/domain verification and provider delivery logs.
 3. Avoid using SMTP on Render free services; do not expose reset tokens in logs.
+4. The app logs a provider email ID when Resend accepts a reset message. Use that ID in Resend’s Emails/Logs view to distinguish accepted/sent from delivered, bounced, delayed, or suppressed. Provider acceptance alone does not guarantee inbox placement.
 
 ## Rollback and recovery
 
