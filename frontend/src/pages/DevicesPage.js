@@ -240,7 +240,6 @@ function DevicePage() {
           : [];
 
         setDevices(normalizedDevices);
-        toast.success(userRole === "admin" ? "All devices loaded successfully!" : "My devices loaded successfully!");
       } catch (err) {
         console.error("Error fetching devices:", err.response?.data || err.message);
         const errorMessage = userRole === "admin"

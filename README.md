@@ -2,6 +2,10 @@
 
 bonaa is a water-asset operations platform for connected sensors, device health, alerts, and field visibility.
 
+## Documentation
+
+Start at the [platform documentation index](docs/README.md) for architecture, development setup, API overview, Render operations, and the security/readiness assessment.
+
 ## Local development
 
 Run the backend and frontend in separate terminals:

@@ -71,9 +71,6 @@ const TankTypeManagementPage = () => {
       const response = await tankApi.getAllTanks(query)
       if (response.success) {
         setTanks(response.data || [])
-        if (searchTerm || filterShape !== "all" || filterStatus !== "all") {
-          toast.success(searchTerm ? "Tanks filtered successfully!" : "Tanks loaded successfully!")
-        }
       } else {
         throw new Error(response.message || "Failed to fetch tanks.")
       }
