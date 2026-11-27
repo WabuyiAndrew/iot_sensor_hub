@@ -66,8 +66,7 @@ const checkUserTankAccess = async (req, res) => {
     console.error("[TankAccess] Error checking user tank access:", error)
     return res.status(500).json({
       success: false,
-      message: "Failed to check tank access",
-      error: error.message,
+      message: "We couldn’t check access to tanks. Please try again shortly.",
     })
   }
 }
@@ -124,8 +123,7 @@ const getUserAccessibleTanks = async (req, res) => {
     console.error("[UserTanks] Error fetching user accessible tanks:", error)
     return res.status(500).json({
       success: false,
-      message: "Failed to fetch accessible tanks",
-      error: error.message,
+      message: "We couldn’t load the tanks available to your account. Please try again shortly.",
     })
   }
 }

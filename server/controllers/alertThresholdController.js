@@ -29,8 +29,7 @@ const getAllThresholds = async (req, res) => {
     console.error("Error fetching alert thresholds:", error)
     res.status(500).json({
       success: false,
-      message: "Failed to fetch alert thresholds",
-      error: error.message,
+      message: "We couldn’t load alert settings. Please try again shortly.",
     })
   }
 }
@@ -57,8 +56,7 @@ const getThresholdById = async (req, res) => {
     console.error("Error fetching alert threshold:", error)
     res.status(500).json({
       success: false,
-      message: "Failed to fetch alert threshold",
-      error: error.message,
+      message: "We couldn’t load this alert setting. Please refresh and try again.",
     })
   }
 }
@@ -127,8 +125,7 @@ const createThreshold = async (req, res) => {
 
     res.status(400).json({
       success: false,
-      message: "Failed to create alert threshold",
-      error: error.message,
+      message: "We couldn’t save the alert setting. Check the values and try again.",
     })
   }
 }
@@ -187,8 +184,7 @@ const updateThreshold = async (req, res) => {
 
     res.status(400).json({
       success: false,
-      message: "Failed to update alert threshold",
-      error: error.message,
+      message: "We couldn’t update the alert setting. Check the values and try again.",
     })
   }
 }
@@ -214,8 +210,7 @@ const deleteThreshold = async (req, res) => {
     console.error("Error deleting alert threshold:", error)
     res.status(500).json({
       success: false,
-      message: "Failed to delete alert threshold",
-      error: error.message,
+      message: "We couldn’t remove the alert setting. Please try again.",
     })
   }
 }
@@ -249,8 +244,7 @@ const initializeDefaultThresholds = async (req, res) => {
     console.error("Error initializing default thresholds:", error)
     res.status(500).json({
       success: false,
-      message: "Failed to initialize default thresholds",
-      error: error.message,
+      message: "We couldn’t set up the default alert settings. Please try again.",
     })
   }
 }
@@ -284,8 +278,7 @@ const getThresholdStats = async (req, res) => {
     console.error("Error fetching threshold statistics:", error)
     res.status(500).json({
       success: false,
-      message: "Failed to fetch threshold statistics",
-      error: error.message,
+      message: "We couldn’t load alert setting statistics. Please try again.",
     })
   }
 }

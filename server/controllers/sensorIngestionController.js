@@ -635,7 +635,7 @@ const getIngestionHealth = asyncHandler(async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message,
+      message: "Sensor processing couldn’t be completed. Please try again shortly.",
     })
   }
 });

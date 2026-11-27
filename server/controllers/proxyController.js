@@ -319,11 +319,9 @@ exports.checkExternalApiHealth = asyncHandler(async (req, res, next) => {
 
     res.status(503).json({
       success: false,
-      message: "External API is not healthy",
+      message: "The connected data service is temporarily unavailable.",
       externalApi: {
         status: "disconnected",
-        error: error.message,
-        baseUrl: EXTERNAL_API_BASE_URL,
       },
     })
   }

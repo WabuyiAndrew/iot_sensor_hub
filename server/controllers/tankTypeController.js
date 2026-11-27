@@ -1036,7 +1036,7 @@ const triggerVolumeProcessingForTank = async (req, res, next) => {
       console.error(`❌ [${requestId}] Volume processing failed for tank ${id}: ${volumeResult.message}`);
       res.status(500).json({
         success: false,
-        message: `Volume processing failed: ${volumeResult.message}`,
+        message: "Volume couldn’t be calculated from the latest reading. Check the sensor connection and tank setup, then try again.",
         timestamp: new Date().toISOString(),
       });
     }

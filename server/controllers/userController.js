@@ -232,7 +232,7 @@ const logoutUser = asyncHandler(async (req, res) => {
 const loginUser = asyncHandler(async (req, res, next) => {
   try {
     const { emailid, password, rememberMe } = req.body;
-    console.log(`[UserController] Login attempt for: ${emailid} | Request ID: ${req.requestId}`);
+    console.log(`[UserController] Login attempt | Request ID: ${req.requestId}`);
 
     if (typeof emailid !== "string" || typeof password !== "string" || !emailid || !password || emailid.length > 254 || password.length > 128) {
       return next(new ErrorResponse("Please provide email and password", 400));

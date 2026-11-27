@@ -24,6 +24,7 @@ const volumeHistoryRoutes = require("./routes/volumeHistoryRoutes")
 const alertRoutes = require("./routes/alertRoutes")
 const alertThresholdRoutes = require("./routes/alertThresholdRoutes")
 const proxyRoutes = require("./routes/proxyRoutes")
+const { userAuthMiddleware, authorizeRoles } = require("./middleware/AuthMiddleware")
 
 // Import models
 const User = require("./models/user")
@@ -164,7 +165,7 @@ app.use((req, res, next) => {
   const hasSessionCookie = (req.headers.cookie || "").includes("bonaa_session=")
   const origin = req.get("Origin")
   if (isWrite && hasSessionCookie && (!origin || !allowedClientOrigins.includes(origin))) {
-    return res.status(403).json({ success: false, error: "Request origin is not allowed" })
+    return res.status(403).json({ success: false, message: "This website isn’t allowed to make that change. Contact support if you think this is a mistake." })
   }
   next()
 })
@@ -190,7 +191,8 @@ const createRateLimit = (windowMs, max, message, options = {}) => {
       logger.warn('Rate limit exceeded', { ip: req.ip, path: req.path });
       res.status(429).json({
         success: false,
-        error: message,
+        message: "Too many requests. Please wait a moment and try again.",
+        error: "Too many requests. Please wait a moment and try again.",
         retryAfter: Math.ceil(windowMs / 1000),
       })
     },
@@ -545,8 +547,9 @@ app.use(
         JSON.parse(buf)
       } catch (e) {
         logger.warn('Invalid JSON payload received', { ip: req.ip })
-        res.status(400).json({ error: "Invalid JSON payload" })
-        throw new Error("Invalid JSON")
+        const parseError = new Error("Invalid JSON payload")
+        parseError.status = 400
+        throw parseError
       }
     },
   }),
@@ -673,10 +676,10 @@ app.get("/health", async (req, res) => {
     res.status(200).json(healthInfo) // Always return 200 for health checks
   } catch (error) {
     logger.error('Health check failed', { error: error.message })
-    res.status(200).json({
+    res.status(503).json({
       status: "ERROR",
       timestamp: new Date().toISOString(),
-      error: error.message,
+      message: "Health information is temporarily unavailable.",
     })
   }
 })
@@ -693,7 +696,7 @@ app.use('/api/thresholds', alertThresholdRoutes)
 app.use("/api/proxy", proxyRoutes)
 
 // Scheduler management endpoints
-app.get("/api/scheduler/status", (req, res) => {
+app.get("/api/scheduler/status", userAuthMiddleware, authorizeRoles("admin"), (req, res) => {
   try {
     const status = schedulerFunctions && typeof schedulerFunctions.getSchedulerStatus === 'function' 
       ? schedulerFunctions.getSchedulerStatus() 
@@ -709,11 +712,11 @@ app.get("/api/scheduler/status", (req, res) => {
     })
   } catch (error) {
     logger.error('Scheduler status check failed', { error: error.message })
-    res.status(500).json({ success: false, error: error.message })
+    res.status(503).json({ success: false, message: "Service health information is temporarily unavailable." })
   }
 })
 
-app.post("/api/scheduler/start", async (req, res) => {
+app.post("/api/scheduler/start", userAuthMiddleware, authorizeRoles("admin"), async (req, res) => {
   try {
     if (!schedulerFunctions || typeof schedulerFunctions.startIngestionScheduler !== 'function') {
       return res.status(400).json({ success: false, error: 'Scheduler not available' })
@@ -730,11 +733,11 @@ app.post("/api/scheduler/start", async (req, res) => {
     res.json({ success: true, message: 'Scheduler started successfully' })
   } catch (error) {
     logger.error('Failed to start scheduler via API', { error: error.message })
-    res.status(500).json({ success: false, error: error.message })
+    res.status(500).json({ success: false, message: "We couldn’t start the data service. Please try again shortly." })
   }
 })
 
-app.post("/api/scheduler/stop", async (req, res) => {
+app.post("/api/scheduler/stop", userAuthMiddleware, authorizeRoles("admin"), async (req, res) => {
   try {
     if (!schedulerFunctions || typeof schedulerFunctions.stopIngestionScheduler !== 'function') {
       return res.status(400).json({ success: false, error: 'Scheduler not available' })
@@ -747,12 +750,12 @@ app.post("/api/scheduler/stop", async (req, res) => {
     res.json({ success: true, message: 'Scheduler stopped successfully' })
   } catch (error) {
     logger.error('Failed to stop scheduler via API', { error: error.message })
-    res.status(500).json({ success: false, error: error.message })
+    res.status(500).json({ success: false, message: "We couldn’t stop the data service. Please try again shortly." })
   }
 })
 
 // Manual data processing endpoints
-app.post("/api/scheduler/process-data", async (req, res) => {
+app.post("/api/scheduler/process-data", userAuthMiddleware, authorizeRoles("admin"), async (req, res) => {
   try {
     if (!schedulerFunctions || typeof schedulerFunctions.processRawSensorData !== 'function') {
       return res.status(400).json({ success: false, error: 'Data processing not available' })
@@ -763,11 +766,11 @@ app.post("/api/scheduler/process-data", async (req, res) => {
     res.json({ success: true, message: 'Data processing completed' })
   } catch (error) {
     logger.error('Manual data processing failed', { error: error.message })
-    res.status(500).json({ success: false, error: error.message })
+    res.status(500).json({ success: false, message: "Data processing couldn’t be completed. Please try again shortly." })
   }
 })
 
-app.post("/api/scheduler/cleanup", async (req, res) => {
+app.post("/api/scheduler/cleanup", userAuthMiddleware, authorizeRoles("admin"), async (req, res) => {
   try {
     if (!schedulerFunctions || typeof schedulerFunctions.cleanupOldData !== 'function') {
       return res.status(400).json({ success: false, error: 'Data cleanup not available' })
@@ -778,11 +781,11 @@ app.post("/api/scheduler/cleanup", async (req, res) => {
     res.json({ success: true, message: 'Data cleanup completed' })
   } catch (error) {
     logger.error('Manual data cleanup failed', { error: error.message })
-    res.status(500).json({ success: false, error: error.message })
+    res.status(500).json({ success: false, message: "Data cleanup couldn’t be completed. Please try again shortly." })
   }
 })
 
-app.post("/api/scheduler/generate-summary", async (req, res) => {
+app.post("/api/scheduler/generate-summary", userAuthMiddleware, authorizeRoles("admin"), async (req, res) => {
   try {
     if (!schedulerFunctions || typeof schedulerFunctions.generateDailySummary !== 'function') {
       return res.status(400).json({ success: false, error: 'Summary generation not available' })
@@ -793,7 +796,7 @@ app.post("/api/scheduler/generate-summary", async (req, res) => {
     res.json({ success: true, message: 'Daily summary generated' })
   } catch (error) {
     logger.error('Manual summary generation failed', { error: error.message })
-    res.status(500).json({ success: false, error: error.message })
+    res.status(500).json({ success: false, message: "The summary couldn’t be generated. Please try again shortly." })
   }
 })
 
@@ -879,7 +882,7 @@ app.get("/api", (req, res) => {
 
 app.use(errorHandler)
 
-// Enhanced 404 handler with better suggestions
+// Keep unknown routes useful to visitors without echoing internal paths/methods.
 app.use("*", (req, res) => {
   logger.warn('Route not found', {
     method: req.method,
@@ -888,29 +891,12 @@ app.use("*", (req, res) => {
     requestId: req.requestId
   })
   
-  // Provide helpful suggestions based on the requested path
-  let suggestions = [
-    "Check the API documentation at /api",
-    "Verify the HTTP method",
-    "Ensure proper authentication headers",
-  ]
-
-  // Add specific suggestions for common mistakes
-  if (req.originalUrl.includes('/api/sensor-data')) {
-    suggestions.unshift("Did you mean '/api/sensor/sensor-data'?")
-  } else if (req.originalUrl.includes('/api/analytics')) {
-    suggestions.unshift("Analytics routes are under '/api/sensor/analytic-data'")
-  } else if (req.originalUrl.includes('/api/devices') && req.method === 'GET') {
-    suggestions.unshift("Device routes: '/api/devices' for listing, '/api/devices/:id' for specific device")
-  }
-  
   res.status(404).json({
     success: false,
-    message: `Route ${req.path} not found`,
-    method: req.method,
+    message: "We couldn’t find that page or action. Check the address and try again.",
+    error: "We couldn’t find that page or action. Check the address and try again.",
     timestamp: new Date().toISOString(),
     requestId: req.requestId,
-    suggestions,
   })
 })
 

@@ -564,8 +564,7 @@ const processAlertsForDevice = async (req, res) => {
     console.error("Error processing alerts for device:", error)
     res.status(500).json({
       success: false,
-      message: "Failed to process alerts",
-      error: error.message,
+      message: "We couldn’t process alerts for this device. Please try again shortly.",
     })
   }
 }
@@ -582,8 +581,7 @@ const clearAlertThresholdCache = async (req, res) => {
     console.error("Error clearing threshold cache:", error)
     res.status(500).json({
       success: false,
-      message: "Failed to clear threshold cache",
-      error: error.message,
+      message: "We couldn’t refresh alert settings. Please try again shortly.",
     })
   }
 }

@@ -1,5 +1,6 @@
 import axios from "axios"
 import { API_ORIGIN } from "../config/api"
+import { getUserFacingError } from "./userFacingErrors"
 
 // Create an Axios instance for API calls with optimized settings
 const axiosInstance = axios.create({
@@ -33,7 +34,10 @@ axiosInstance.interceptors.request.use(
 // Authentication state and navigation are handled once in AuthContext.
 axiosInstance.interceptors.response.use(
   (response) => response,
-  (error) => Promise.reject(error),
+  (error) => {
+    error.message = getUserFacingError(error)
+    return Promise.reject(error)
+  },
 )
 
 export default axiosInstance

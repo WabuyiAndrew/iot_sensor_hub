@@ -448,42 +448,42 @@ const getLatestSensorDataForDevice = asyncHandler(async (req, res, next) => {
 const linkDeviceToTank = asyncHandler(async (req, res) => {
   res.status(501).json({
     success: false,
-    message: "Tank linking functionality not implemented yet",
+    message: "Tank linking isn’t available yet. Please contact your administrator.",
   })
 })
 
 const unlinkDeviceFromTank = asyncHandler(async (req, res) => {
   res.status(501).json({
     success: false,
-    message: "Tank unlinking functionality not implemented yet",
+    message: "Tank unlinking isn’t available yet. Please contact your administrator.",
   })
 })
 
 const triggerVolumeProcessingForDevice = asyncHandler(async (req, res) => {
   res.status(501).json({
     success: false,
-    message: "Volume processing functionality not implemented yet",
+    message: "Volume processing isn’t available yet. Please contact your administrator.",
   })
 })
 
 const getMyDevicesSensorData = asyncHandler(async (req, res) => {
   res.status(501).json({
     success: false,
-    message: "Sensor data functionality not implemented yet",
+    message: "Sensor readings aren’t available here yet. Please try again later.",
   })
 })
 
 const getDeviceHistory = asyncHandler(async (req, res) => {
   res.status(501).json({
     success: false,
-    message: "Device history functionality not implemented yet",
+    message: "Device history isn’t available yet. Please try again later.",
   })
 })
 
 const getAllDevicesSensorData = asyncHandler(async (req, res) => {
   res.status(501).json({
     success: false,
-    message: "All devices sensor data functionality not implemented yet",
+    message: "Sensor readings aren’t available here yet. Please try again later.",
   })
 })
 
@@ -721,7 +721,7 @@ const getAllDevicesStatus = asyncHandler(async (req, res, next) => {
 const getDeviceAnalytics = asyncHandler(async (req, res) => {
   res.status(501).json({
     success: false,
-    message: "Device analytics functionality not implemented yet",
+    message: "Device analytics isn’t available yet. Please try again later.",
   })
 })
 

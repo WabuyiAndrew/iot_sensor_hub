@@ -1,4 +1,5 @@
 import { API_ROOT } from "../config/api"
+import { getUserFacingError } from "../lib/userFacingErrors"
 
 const API_BASE_URL = API_ROOT
 
@@ -23,32 +24,26 @@ const apiCall = async (endpoint, method = 'GET', data = null) => {
     try {
         const response = await fetch(url, config);
 
-        // Handle 401 Unauthorized globally
-        if (response.status === 401 || response.status === 403) {
-            console.error('Authentication or Authorization failed. Redirecting to login.');
-            // Implement your logout/redirect logic here
-            // For now, let's just clear token and refresh
-            window.location.reload(); // Simple reload to force re-auth
-            return null; // Prevent further processing
-        }
-
         const responseData = await response.json();
 
         if (!response.ok) {
-            // If response is not OK (e.g., 400, 500), throw an error with the response data
-            const errorMessage = responseData.message || response.statusText || 'Something went wrong';
-            throw new Error(errorMessage);
+            const errorMessage = getUserFacingError({ status: response.status, data: responseData });
+            const error = new Error(errorMessage);
+            error.status = response.status;
+            error.data = responseData;
+            throw error;
         }
 
         return responseData;
     } catch (error) {
         console.error('API call error:', error);
+        if (!error.status) error.message = getUserFacingError(error);
         throw error; // Re-throw to be caught by calling component
     }
 };
 
 // --- Authentication API Calls ---
-export const login = async (username, password) => apiCall('/users/login', 'POST', { username, password });
+export const login = async (emailid, password) => apiCall('/users/login', 'POST', { emailid, password });
 export const getProfile = async () => apiCall('/users/profile');
 
 // --- Device API Calls ---
@@ -73,7 +68,7 @@ export const getUltrasonicLevel = async (deviceId) => apiCall(`/devices/${device
 
 // --- Tank Type API Calls ---
 export const getAllTankTypes = async () => apiCall('/tank-types');
-export const getTankTypeById = async (id) => apiCall('/tank-types/${id}');
+export const getTankTypeById = async (id) => apiCall(`/tank-types/${id}`);
 
 // --- Sensor Data Ingestion (for testing, usually devices send directly) ---
 export const sendRawSensorData = async (rawHexString) => apiCall('/sensor/raw-data', 'POST', { rawHexString });

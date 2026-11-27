@@ -81,8 +81,7 @@ router.post(
       console.error("Error saving sensor data:", error)
       res.status(500).json({
         success: false,
-        message: "Failed to save sensor data",
-        error: error.message,
+        message: "We couldn’t save this sensor reading. Please try again shortly.",
       })
     }
   }),

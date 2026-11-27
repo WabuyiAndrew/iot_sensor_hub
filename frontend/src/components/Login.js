@@ -1,12 +1,13 @@
 ﻿import { useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { ArrowLeft, ArrowRight, CheckCircle, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from "lucide-react"
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from "lucide-react"
 import axios from "axios"
 import { toast } from "react-hot-toast"
 import { useAuth } from "../contexts/AuthContext"
 import PlatformMark from "./PlatformMark"
 import "./Login.css"
 import { API_ORIGIN } from "../config/api"
+import { getUserFacingError } from "../lib/userFacingErrors"
 
 export default function Login() {
   const [formData, setFormData] = useState({ emailid: "", password: "" })
@@ -14,6 +15,8 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [loginError, setLoginError] = useState("")
+  const [isSlowSignIn, setIsSlowSignIn] = useState(false)
   const [showForgotPassword, setShowForgotPassword] = useState(false)
   const [forgotPasswordStatus, setForgotPasswordStatus] = useState(null)
   const { login } = useAuth()
@@ -22,22 +25,27 @@ export default function Login() {
 
   const handleInputChange = ({ target: { name, value } }) => {
     setFormData((current) => ({ ...current, [name]: value }))
+    setLoginError("")
   }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (isLoading) return
     setIsLoading(true)
+    setLoginError("")
+    setIsSlowSignIn(false)
+    const slowSignInTimer = setTimeout(() => setIsSlowSignIn(true), 1500)
 
     try {
       const { data } = await axios.post(
         `${API_ORIGIN}/api/users/login`,
         { ...formData, rememberMe },
-        { withCredentials: true, headers: { "Content-Type": "application/json", Accept: "application/json" } },
+        { withCredentials: true, timeout: 45000, headers: { "Content-Type": "application/json", Accept: "application/json" } },
       )
 
       if (!data?.success || !data.user) {
-        throw new Error(data?.message || "Sign in failed. Check your details and try again.")
+        setLoginError(data?.message || "We couldn’t sign you in. Check your details and try again.")
+        return
       }
 
       login(null, rememberMe, data.user)
@@ -45,9 +53,11 @@ export default function Login() {
       const destination = location.state?.from?.pathname || (data.user?.role === "admin" ? "/dashboard" : "/my-dashboard")
       navigate(destination, { replace: true })
     } catch (error) {
-      toast.error(error.response?.data?.message || error.message || "Unable to sign in. Please try again.")
+      setLoginError(getUserFacingError(error, "login"))
     } finally {
+      clearTimeout(slowSignInTimer)
       setIsLoading(false)
+      setIsSlowSignIn(false)
     }
   }
 
@@ -68,7 +78,6 @@ export default function Login() {
       toast.success("Password reset link sent. Check your email.")
     } catch (error) {
       setForgotPasswordStatus("error")
-      toast.error(error.response?.data?.message || error.message || "Unable to send a reset link.")
     } finally {
       setIsLoading(false)
     }
@@ -107,8 +116,10 @@ export default function Login() {
             </form>
           ) : (
             <form className="auth-form" onSubmit={handleSubmit}>
-              <label className="auth-field"><span>Email address</span><span className="auth-input"><Mail size={17} /><input autoComplete="username" type="email" name="emailid" placeholder="you@company.com" value={formData.emailid} onChange={handleInputChange} required /></span></label>
-              <label className="auth-field"><span>Password</span><span className="auth-input"><Lock size={17} /><input autoComplete="current-password" type={showPassword ? "text" : "password"} name="password" placeholder="Enter your password" value={formData.password} onChange={handleInputChange} required /><button type="button" className="auth-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>
+              <label className="auth-field"><span>Email address</span><span className="auth-input"><Mail size={17} /><input autoComplete="username" type="email" name="emailid" placeholder="you@company.com" value={formData.emailid} onChange={handleInputChange} required aria-invalid={!!loginError} aria-describedby={loginError ? "login-error" : undefined} /></span></label>
+              <label className="auth-field"><span>Password</span><span className="auth-input"><Lock size={17} /><input autoComplete="current-password" type={showPassword ? "text" : "password"} name="password" placeholder="Enter your password" value={formData.password} onChange={handleInputChange} required aria-invalid={!!loginError} aria-describedby={loginError ? "login-error" : undefined} /><button type="button" className="auth-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>
+              {loginError && <div id="login-error" className="auth-status error" role="alert"><AlertCircle size={16} /><span>{loginError}</span></div>}
+              {isLoading && isSlowSignIn && <div className="auth-status pending" role="status">Securely checking your sign-in. The service may be waking up.</div>}
               <div className="auth-options"><label className="auth-remember"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} /> Remember me</label><button type="button" className="auth-forgot" onClick={() => setShowForgotPassword(true)}>Forgot password?</button></div>
               <button className="auth-submit" type="submit" disabled={isLoading}>{isLoading ? <><Loader2 size={16} className="auth-spin" /> Signing in…</> : <>Sign in <ArrowRight size={16} /></>}</button>
             </form>

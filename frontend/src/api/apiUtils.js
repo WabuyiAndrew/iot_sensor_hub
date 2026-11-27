@@ -1,4 +1,5 @@
 // frontend/api/apiUtils.js
+import { getUserFacingError } from "../lib/userFacingErrors"
 
 /**
  * Creates standard headers for API requests, including Authorization token from cookies.
@@ -47,8 +48,8 @@ export const handleResponse = async (response) => {
     // Log the full error response for debugging
     console.error(`API Error: ${response.status} ${response.statusText}`, errorData);
 
-    // Construct a more informative error message
-    const errorMessage = errorData.message || `Request failed with status ${response.status}`;
+    // Use the same plain-language messages as the Axios-based API clients.
+    const errorMessage = getUserFacingError({ status: response.status, data: errorData });
     const error = new Error(errorMessage);
     error.status = response.status;
     error.data = errorData; // Attach the error data for potential component-level handling

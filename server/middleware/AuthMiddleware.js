@@ -109,15 +109,15 @@ const userAuthMiddleware = async (req, res, next) => {
   } catch (error) {
     console.error(`[Auth] Authentication middleware failure (${req.requestId || "no-request-id"}):`, error.name, error.message)
     if (error.name === "TokenExpiredError") {
-      return next(new ErrorResponse("Forbidden: Token has expired.", 403, errorCodes.TOKEN_EXPIRED, {
+      return next(new ErrorResponse("Session expired. Please sign in again.", 401, errorCodes.TOKEN_EXPIRED, {
         expiredAt: error.expiredAt,
       }));
     }
     if (error.name === "JsonWebTokenError") {
-      return next(new ErrorResponse("Forbidden: Invalid token.", 403, errorCodes.INVALID_TOKEN));
+      return next(new ErrorResponse("Session expired. Please sign in again.", 401, errorCodes.INVALID_TOKEN));
     }
     if (error.name === "NotBeforeError") {
-      return next(new ErrorResponse("Forbidden: Token not active yet.", 403, errorCodes.TOKEN_NOT_ACTIVE));
+      return next(new ErrorResponse("Session is not ready. Please sign in again.", 401, errorCodes.TOKEN_NOT_ACTIVE));
     }
 
     next(new ErrorResponse("Internal server error during authentication.", 500, errorCodes.AUTH_SERVER_ERROR));

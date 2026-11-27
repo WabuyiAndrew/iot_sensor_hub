@@ -5,6 +5,7 @@ import {
   validateTankDimensions,
 } from "./tankShapeConfigs"
 import { API_ORIGIN } from "../config/api"
+import { getUserFacingError } from "../lib/userFacingErrors"
 
 const api = axios.create({
   baseURL: API_ORIGIN,
@@ -54,6 +55,7 @@ api.interceptors.response.use(
       code: error.response?.data?.code,
       requestId: error.config?.headers["x-request-id"],
     })
+    error.message = getUserFacingError(error)
     return Promise.reject(error)
   }
 )

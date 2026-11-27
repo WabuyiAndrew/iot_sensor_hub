@@ -88,6 +88,15 @@ All routes require authentication. `POST /`, `GET /:tankId`, `GET /:tankId/summa
 
 `GET /health` is public. `GET /device-status`, `/analytics-data`, and `/sensor-data` require authentication.
 
+## Scheduler operations (`/api/scheduler`)
+
+These routes are registered directly in `server.js` rather than in a router. They require an authenticated administrator.
+
+| Method | Path | Access |
+| --- | --- | --- |
+| `GET` | `/status` | Admin |
+| `POST` | `/start`, `/stop`, `/process-data`, `/cleanup`, `/generate-summary` | Admin |
+
 ## Route groups present in source but not mounted
 
 The current `server.js` mount list does not include `AuthRoute.js`, `system-routes.js`, `analyticsRoutes.js`, `sensorDataRoutes.js`, or `materialRoutes.js`. Do not assume routes defined only in those files are available in the deployed API.

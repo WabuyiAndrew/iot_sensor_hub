@@ -57,8 +57,7 @@ const getBlogs = asyncHandler(async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: "Error fetching blog posts",
-      error: error.message,
+      message: "We couldn’t load the articles. Please try again shortly.",
     })
   }
 })
@@ -165,8 +164,7 @@ const createBlog = asyncHandler(async (req, res) => {
     // Generic 500 for other unexpected errors
     res.status(500).json({
       success: false,
-      message: "Error creating blog post",
-      error: error.message,
+      message: "We couldn’t publish the article. Check the details and try again.",
     })
   }
 })
@@ -213,8 +211,7 @@ const updateBlog = asyncHandler(async (req, res) => {
 
     res.status(500).json({
       success: false,
-      message: "Error updating blog post",
-      error: error.message,
+      message: "We couldn’t update the article. Check the details and try again.",
     })
   }
 })
