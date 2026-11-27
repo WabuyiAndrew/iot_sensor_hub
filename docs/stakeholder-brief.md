@@ -5,14 +5,14 @@
 
 ## What the platform does
 
-bonaa is a web application for organizing connected devices and tank assets, viewing sensor and volume information, and reviewing operational alerts. It combines a browser dashboard with a Node.js API and MongoDB persistence. The application includes administrator, technician, and user roles.
+bonaa is a multi-sensor IoT monitoring and operations web application. It helps teams organize connected devices, inspect telemetry and status, review alerts and analytics, and view assets in field context. Tank and calculated-volume monitoring is one supported workflow within the broader platform. The system combines a browser dashboard with a Node.js API and MongoDB persistence, and includes administrator, technician, and user roles.
 
 ## Current capabilities
 
-- Device inventory, device status, device-to-tank association, and device detail views.
-- Sensor readings, historical and analytic views, and tank volume history.
-- Tank records with shape/dimension data used in volume calculations.
-- Alert lists, threshold configuration, and alert status workflows.
+- Device inventory, device status, location context, and device detail views.
+- Sensor readings and historical/analytic views for supported device types, including environmental and level sensors.
+- Alerts and threshold configuration for supported sensor parameters.
+- Tank configuration, device-to-tank association, calculated volume, and volume history.
 - User profile, account administration, password recovery, and password changes.
 - Public blog pages and administrator blog management.
 - Live browser updates through WebSockets, with REST APIs for data retrieval.

@@ -1,5 +1,9 @@
-# Frontend
+# bonaa web application
 
-This is the React client for the bonaa IoT Sensor Hub. For repository setup, local development commands, and the shared frontend API URL, see the [project README](../README.md).
+This directory contains the React client for the bonaa multi-sensor IoT monitoring and operations platform. The client provides fleet/device views, telemetry and analytics screens, alerts, map context, tank/volume workflows, account pages, and public blog pages. Tank monitoring is one feature area within the broader sensor operations workspace.
 
-Before starting the client, copy `.env.example` to `.env` and set `REACT_APP_BASE_URL` to the backend origin. Restart the development server after changing environment variables.
+For the complete product, architecture, API, deployment, and security documentation, see the [repository documentation index](../docs/README.md) and [root README](../README.md).
+
+## Local setup
+
+Copy `.env.example` to `.env` and set `REACT_APP_BASE_URL` to the backend origin without `/api`. The backend defaults to `http://localhost:5000`; use the port configured in `server/.env` if it differs. Start the client with `npm start` (development port 3002). Restart the dev server after changing frontend environment variables because Create React App embeds them during startup/build.
