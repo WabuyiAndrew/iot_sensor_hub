@@ -1,37 +1,50 @@
 # Security model and production readiness
 
-## Current security behavior
+**Review date:** 27 November 2026. This is a source-code review, not a penetration-test certification. Render dashboard configuration and live deployment behavior were not independently inspected.
 
-- Browser authentication uses an HttpOnly session cookie; the frontend's readable cookie marker is not a credential.
-- JWT verification checks the configured signing key, algorithm, issuer, audience, and expiry.
-- The user's token version is checked so password changes, password resets, and logout can invalidate existing tokens.
-- The backend applies role checks to many administrative routes and configures CORS and browser security middleware.
-- Cookie-authenticated write requests and WebSocket connections have origin checks. Review the middleware and route definitions for the exact behavior of each endpoint.
-- Password recovery email should use Resend in production. Do not use SMTP credentials on Render free services.
+## Controls found in the code
 
-## Known limitations and risks
+- Browser authentication uses an HttpOnly `bonaa_session` cookie. The readable frontend `token=cookie-session` value is only a UI marker, not a credential.
+- JWT verification constrains algorithm, issuer, audience, signature, and expiry. The API compares the token version against the current user record.
+- Password changes, password resets, and logout increment the token version, which invalidates older tokens (including other sessions for the account).
+- Many routes use role middleware; controllers also implement resource checks in selected flows. See the [route reference](route-reference.md), and review each controller for object-level access.
+- CORS/origin checks, security headers, request size limits, and rate limits are configured in the server bootstrap. The rate limiter stores counters in MongoDB.
+- Production password recovery is intended to use Resend over HTTPS.
 
-- There is no idle session timeout. The absolute JWT/cookie lifetime is 24 hours, or 30 days with Remember me. A hard refresh does not clear the cookie.
-- The current free hosting layout has cold starts and a single backend instance; it does not provide high availability or horizontal scale.
-- Backend `npm test` is a placeholder rather than a working automated test suite. A successful frontend build does not validate API authorization, sensor data correctness, or deployment headers.
-- The repository has several legacy routes/helpers and diagnostic logs. Confirm which routes are mounted and remove or protect debug-only operations before a public commercial launch.
-- Rate limiting, MongoDB connection/index behavior, WebSocket fan-out, and scheduled jobs need load and failure testing before scaling beyond a small demo.
-- The free tier does not provide production-grade monitoring, alerting, backups, or recovery guarantees by itself. Configure and test these with the database and hosting providers.
+These controls reduce risk but do not prove all API paths are secure. Exact deployment response headers still need verification at the public host.
 
-## Honest readiness assessment
+## Production-blocking issues
 
-**Suitable for an MVP demo and controlled pilot after a release checklist. Not yet something I would label production-ready for critical or broad public use.** The app has a useful end-to-end feature base and several security controls, but production readiness also requires repeatable tests, session idle policy, backup/restore drills, observability, dependency/vulnerability review, capacity testing, and a defined support/incident process. A clean frontend build alone cannot establish those guarantees.
+1. **Upstream TLS validation is disabled.** `server/services/externalApiService.js` calls a hard-coded external API IP and configures HTTPS with `rejectUnauthorized: false`. This permits an intermediary to impersonate the upstream service. Replace this with a configured hostname and standard certificate validation, then verify invalid certificates fail closed. Do not send sensitive production data through this client until fixed.
+2. **Public diagnostics need tightening.** `/health`, `/api/proxy/health`, `/api/sensor/health`, and `/api/devices/status` are public. `/health` returns runtime, memory, database, scheduler, and WebSocket details and responds HTTP 200 even when its body reports degraded status. Minimize public data and provide an accurate health status to the host.
+3. **No idle session expiry exists.** Current absolute expiry is 24 hours or 30 days with Remember me. A hard refresh preserves the HttpOnly cookie. Choose and enforce a server-side idle policy.
+4. **Backend automated tests are absent.** `server/package.json` has a placeholder test command. Frontend compilation is not evidence that authorization, ingestion, or business logic is correct.
 
-## Recommended next steps
+## Additional risks to resolve
 
-1. Add backend integration tests for login/session expiry/revocation, role and ownership boundaries, CORS/CSRF behavior, and critical device/tank workflows.
-2. Choose and implement an explicit idle timeout server-side, with clear behavior for Remember me and multiple devices.
-3. Verify every mounted route's authorization and validation; remove dead/duplicate legacy routes and development diagnostics from production.
-4. Review dependency audit findings individually; update safely and rerun the relevant build and security checks.
-5. Set up database backups and perform a restore drill; add error monitoring, uptime checks, and alerts for failed ingestion, database outages, and WebSocket/API errors.
-6. Load-test login, dashboard polling, sensor ingestion, and WebSocket reconnects using expected pilot traffic; tune indexes and connection pools based on measurements.
-7. Move from free-tier hosting before relying on the service for time-sensitive operational decisions.
+- Free hosting may cold-start and runs without availability guarantees; current setup is not configured for multi-instance resilience.
+- Some external URLs and accepted origins are hard-coded. Move environment-specific endpoints and allowlists to deployment configuration.
+- Source includes legacy route files that are not mounted, debug logging, and operations that may be placeholders. See [route reference](route-reference.md) and verify public surfaces before release.
+- Rate limiting, query/index behavior, WebSocket reconnect/fan-out, scheduled jobs, and DB pool settings have not been load-tested against an agreed traffic target.
+- Backup, restore, retention, monitoring, alerting, privacy, and incident response are not guaranteed by this codebase. They require provider configuration and rehearsed operational procedures.
+- Dependency audit findings must be reviewed against the current lockfiles and runtime; do not apply force upgrades without compatibility review.
 
-## Security configuration references
+## Readiness judgment
 
-See [SECURITY_DEPLOYMENT.md](../SECURITY_DEPLOYMENT.md) for deployment headers and secret configuration. Never paste production secrets, reset tokens, or raw user data into issue reports or logs.
+**Not ready for production use with real or sensitive data until the upstream TLS validation issue is fixed and verified.** For a non-sensitive demo, the app has a useful MVP feature base and several meaningful controls. It is not ready for critical or broad public use: that also requires tested authorization boundaries, session idle policy, backups and restore drills, monitoring, dependency review, capacity testing, support ownership, and a release process.
+
+## Recommended release gates
+
+1. Fix and verify upstream certificate validation and remove hard-coded service endpoints.
+2. Reduce public diagnostics and make health status reflect unhealthy dependencies.
+3. Add integration tests for login, revocation, role/ownership boundaries, CSRF/CORS, device/tank flows, ingestion, and alert behavior.
+4. Implement an idle session timeout server-side and document its effect on Remember me and concurrent devices.
+5. Audit all mounted routes, object-level authorization, validation, data exposure, and administrative operations.
+6. Review dependency vulnerabilities and update safely with appropriate checks.
+7. Configure automated backups, perform a restore drill, and define retention and incident owners.
+8. Add error monitoring, uptime checks, and alerts for DB, ingestion, API, and WebSocket failures.
+9. Load-test realistic traffic and move off free-tier hosting before time-sensitive operational use.
+
+## Related configuration
+
+See [SECURITY_DEPLOYMENT.md](../SECURITY_DEPLOYMENT.md) for proposed Render response headers and secret setup. Verify the actual response headers in a browser or external header inspection after deployment; a Markdown file does not apply headers by itself. Never paste production secrets, reset tokens, or personal sensor data into logs or support reports.

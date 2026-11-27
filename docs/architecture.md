@@ -12,12 +12,13 @@ flowchart LR
   Browser <-->|WSS live updates| API
   API --> Mongo[(MongoDB Atlas)]
   API --> Email[Resend email API]
-  Devices[IoT devices / ingestion sources] --> API
+  API -->|HTTPS reads and scheduled fetches| Upstream[External IoT API]
 ```
 
 - **Frontend:** `frontend/` uses React, React Router, Axios, and WebSocket context. `REACT_APP_BASE_URL` is compiled into the static bundle at build time.
 - **Backend:** `server/server.js` mounts REST routers, authentication, health reporting, WebSocket support, and background work.
 - **Database:** MongoDB stores users, devices, tanks, readings, and related operational records.
+- **Upstream data service:** several device status, analytics, and sensor-reading operations call the fixed endpoint in `server/services/externalApiService.js`. The repository does not establish that devices send telemetry directly to this Express service.
 - **Email:** password recovery uses Resend when configured; local SMTP is a development fallback.
 - **Hosting:** the current demo runs as a Render Static Site plus a Render Web Service, with MongoDB Atlas.
 
@@ -42,4 +43,4 @@ The browser receives a `bonaa_session` HttpOnly cookie after login. The JWT is n
 
 ## Live data
 
-The UI opens a WebSocket for real-time events and retries temporary disconnections. REST endpoints remain the source for initial and historical data. Reconnect behavior and event payloads are implemented in `frontend/src/contexts/WebSocketContext.js` and the backend WebSocket handlers; verify both when changing event names or authentication.
+The UI opens a WebSocket for real-time events and retries temporary disconnections. REST endpoints remain the source for initial and historical data. Reconnect behavior and event payloads are implemented in `frontend/src/contexts/WebSocketContext.js` and the backend WebSocket handlers; verify both when changing event names or authentication. Some upstream HTTP calls currently disable TLS certificate validation; see [security and readiness](security-and-readiness.md). That must be corrected before production use.

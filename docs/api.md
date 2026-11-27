@@ -1,6 +1,6 @@
 # API overview
 
-The API is served by the backend origin and is mounted below `/api`. For example, if the backend origin is `https://api.example.com`, the user login route is `POST https://api.example.com/api/users/login`.
+The API is served by the backend origin and is mounted below `/api`. For example, if the backend origin is `https://api.example.com`, the user login route is `POST https://api.example.com/api/users/login`. This page is an overview; the [verified mounted route reference](route-reference.md) is the detailed route list.
 
 ## Authentication
 
@@ -24,7 +24,7 @@ The precise route methods, authorization middleware, validation, and response sh
 
 ## Health
 
-`GET /health` exposes health information used for operational diagnosis. The current payload includes database, WebSocket, scheduler, memory, and runtime details; restrict or minimize this response if it is exposed to the public internet, since it reveals internal operational information.
+`GET /health` exposes health information used for operational diagnosis. The current payload includes database, WebSocket, scheduler, memory, and runtime details; restrict or minimize this response if it is exposed to the public internet, since it reveals internal operational information. It currently responds with HTTP 200 even when the JSON body reports `DEGRADED` or `ERROR`.
 
 ## Errors and retries
 
