@@ -7,8 +7,6 @@ import { CookiesProvider } from "react-cookie"
 import { Toaster } from "react-hot-toast"
 import axios from "axios"
 
-axios.defaults.withCredentials = true
-
 // Context Providers
 import ErrorBoundary from "./components/ErrorBoundary"
 import { PageContextProvider } from "./store/PageContext.js"
@@ -43,6 +41,8 @@ import TankTypeManagementPage from "./pages/TankTypeManagementPage.js"
 import TankDetailsPage from "./pages/TankDetailsPage.js"
 import AlertsPage from "./pages/AlertsPage.js"
 // import SystemMonitoringPage from "./pages/SystemMonitoringPage.js"
+
+axios.defaults.withCredentials = true
 
 function RoutesWithAnimation() {
   const location = useLocation()
