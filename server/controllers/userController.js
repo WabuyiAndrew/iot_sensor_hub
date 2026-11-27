@@ -342,7 +342,12 @@ const forgotPassword = asyncHandler(async (req, res, next) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase()
-    const user = await User.findOne({ emailid: normalizedEmail })
+    let user = await User.findOne({ emailid: normalizedEmail })
+    // Older records may have been created before emailid was consistently lowercased.
+    if (!user) {
+      const escapedEmail = normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      user = await User.findOne({ emailid: new RegExp(`^${escapedEmail}$`, "i") })
+    }
     if (!user) {
       console.log(`[UserController] Password reset request did not match an account | Request ID: ${req.requestId}`)
       return res.status(200).json({
