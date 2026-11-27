@@ -30,28 +30,10 @@ axiosInstance.interceptors.request.use(
   },
 )
 
-// Response interceptor for handling auth errors
+// Authentication state and navigation are handled once in AuthContext.
 axiosInstance.interceptors.response.use(
   (response) => response,
-  (error) => {
-    console.log("[axiosInstance - Response Interceptor] Error response:", error.response?.status, error.response?.data)
-
-    // Check if the error is an authentication error (401 or 403)
-    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
-      console.warn("[axiosInstance - Interceptor] Authentication error caught:", error.response.status)
-
-      // Clear token and redirect to login
-      document.cookie = "token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;"
-      localStorage.removeItem("lastAuthToast")
-
-      // Only redirect if not already on login page
-      if (window.location.pathname !== "/login") {
-        window.location.href = "/login"
-      }
-    }
-
-    return Promise.reject(error)
-  },
+  (error) => Promise.reject(error),
 )
 
 export default axiosInstance

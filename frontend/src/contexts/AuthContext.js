@@ -41,8 +41,8 @@ export const AuthProvider = ({ children }) => {
     const responseInterceptor = axiosInstance.interceptors.response.use(
       (response) => response,
       (error) => {
-        // Check if the error is an authentication error (401 or 403)
-        if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+        // A 403 means the user lacks permission; it does not mean the session expired.
+        if (error.response?.status === 401) {
 
           // Only trigger logout logic if not already in a manual logout process
           if (!isManuallyLoggingOut.current) {
@@ -99,33 +99,11 @@ export const AuthProvider = ({ children }) => {
         return userData
       } catch (err) {
         if (err.code === "ECONNABORTED") {
-          const lastToastTime = localStorage.getItem("lastAuthToast")
-          const now = Date.now()
-          if (!lastToastTime || now - Number.parseInt(lastToastTime) > 10000) {
-            toast.error("Connection timeout. Retrying...")
-            localStorage.setItem("lastAuthToast", now.toString())
-          }
-
-          setTimeout(() => {
-            if (token && !isManuallyLoggingOut.current) {
-              fetchUserProfile(token)
-            }
-          }, 5000)
-
+          // Keep the current UI state and let the user retry or the next request recover.
           return user // Return existing user data
-        } else if (
-          !isManuallyLoggingOut.current &&
-          (!err.response || (err.response.status !== 401 && err.response.status !== 403))
-        ) {
-          const lastToastTime = localStorage.getItem("lastAuthToast")
-          const now = Date.now()
-          if (!lastToastTime || now - Number.parseInt(lastToastTime) > 10000) {
-            toast.error(err.response?.data?.message || "Failed to load profile. Please try again.")
-            localStorage.setItem("lastAuthToast", now.toString())
-          }
         }
 
-        if (err.response && (err.response.status === 401 || err.response.status === 403)) {
+        if (err.response?.status === 401) {
           setUser(null)
           setIsAuthenticated(false)
         }

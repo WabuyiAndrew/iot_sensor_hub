@@ -10,8 +10,8 @@ const ConnectionStatus = ({ connectionStatus, onReconnect }) => {
   useEffect(() => {
     const status = connectionStatus?.status
 
-    const shouldShow =
-      status && ["connecting", "reconnecting", "failed", "auth-failed", "offline", "data-timeout"].includes(status)
+    // Hide temporary reconnect and offline states; show only persistent issues.
+    const shouldShow = status === "failed" || status === "data-timeout"
 
     setIsVisible(shouldShow)
 
