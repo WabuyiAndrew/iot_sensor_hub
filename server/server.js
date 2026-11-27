@@ -100,6 +100,9 @@ let limiterNamespace = 0
 const createMongoRateLimitStore = (namespace) => {
   const collectionName = "api_rate_limit_buckets"
   return {
+    // express-rate-limit must distinguish these store instances. Endpoint-specific
+    // limits and the global API limit both process the same request and IP.
+    localKeys: true,
     windowMs: 15 * 60 * 1000,
     async init(options) {
       this.windowMs = options.windowMs
