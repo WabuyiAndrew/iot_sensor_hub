@@ -170,8 +170,9 @@ print_status "Testing sensor data API..."
 test_data='{"rawHexString":"FEDC0A16098522754E000000010020000001900000012C0000003200000050000001F4000007D00000000000000000000000000000000"}'
 response=$(curl -s -w "%{http_code}" -X POST \
     -H "Content-Type: application/json" \
+    -H "Authorization: Gateway ${DEVICE_INGEST_GATEWAY_KEY}" \
     -d "$test_data" \
-    "$BACKEND_URL/api/sensor/raw-data")
+    "$BACKEND_URL/api/ingest/raw-hex")
 http_code="${response: -3}"
 if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
     print_success "Sensor data API is working"

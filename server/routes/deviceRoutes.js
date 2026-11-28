@@ -10,6 +10,7 @@ const { userAuthMiddleware, authorizeRoles, userVerification, checkResourceOwner
 
 const {
   createDevice,
+  rotateDeviceIngestKey,
   getAllDevices,
   getDeviceById,
   updateDevice,
@@ -45,6 +46,7 @@ router.get("/sensor-data/latest/:serialNumber", getLatestSensorDataForDevice)
 
 // router.get('/sensor-data/latest/', protect, getLatestSensorDataForDevice);
 router.get("/sensor-data/history/:deviceId", getDeviceHistory)
+router.post("/:id/ingest-key", authorizeRoles("admin"), rotateDeviceIngestKey)
 router.get("/all-sensor-data", authorizeRoles("admin"), getAllDevicesSensorData)
 
 // Device status routes using external API

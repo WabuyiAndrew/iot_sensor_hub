@@ -49,14 +49,15 @@ export const AuthProvider = ({ children }) => {
             removeCookie("token", { path: "/" })
             setIsAuthenticated(false)
             setUser(null)
-            localStorage.removeItem("lastAuthToast")
             navigate("/login")
 
-            // Throttled error message
+            // Several protected requests can fail together when a session expires.
+            // Keep the throttle marker until a successful login instead of clearing
+            // it for every 401, otherwise each response shows another toast.
             const lastToastTime = localStorage.getItem("lastAuthToast")
             const now = Date.now()
             if (!lastToastTime || now - Number.parseInt(lastToastTime) > 10000) {
-              toast.error(error.response.data?.message || "Session expired. Please log in again.")
+              toast.error("Your sign-in has expired. Please sign in again.")
               localStorage.setItem("lastAuthToast", now.toString())
             }
           }
@@ -91,6 +92,9 @@ export const AuthProvider = ({ children }) => {
           timeout: 30000, // Increased to 30 seconds due to slow backend
         })
 
+        // A profile request may finish after the user has already signed out.
+        if (isManuallyLoggingOut.current) return null
+
         const userData = response.data.data || response.data.user || response.data
 
         setUser(userData)
@@ -123,8 +127,6 @@ export const AuthProvider = ({ children }) => {
     }
 
     if (cookies.token) {
-      isManuallyLoggingOut.current = false // Reset if a token is present
-
       profileFetchTimeoutRef.current = setTimeout(() => {
         fetchUserProfile(cookies.token)
       }, 200) // Reduced from 500ms to 200ms
@@ -169,11 +171,14 @@ export const AuthProvider = ({ children }) => {
     setUser(userData)
     setLoadingAuth(false)
     isManuallyLoggingOut.current = false
+    localStorage.removeItem("lastAuthToast")
   }
 
   const logout = async () => {
     isManuallyLoggingOut.current = true
-    try { await axiosInstance.post("/api/users/logout") } catch (error) { console.warn("Server logout could not be confirmed") }
+    // Start server-side invalidation while the credential is still available,
+    // but let the client sign out immediately. Logout failures are intentionally silent.
+    axiosInstance.post("/api/users/logout").catch(() => {})
     removeCookie("token", { path: "/" })
     setIsAuthenticated(false)
     setUser(null)

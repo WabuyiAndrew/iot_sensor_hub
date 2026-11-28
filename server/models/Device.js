@@ -15,6 +15,16 @@ const DeviceSchema = new mongoose.Schema({
     uppercase: true,
     trim: true,
   },
+  dataSource: {
+    type: String,
+    enum: ["external_api", "native"],
+    default: "external_api",
+    index: true,
+  },
+  ingestKeyHash: {
+    type: String,
+    select: false,
+  },
   type: {
     type: String,
     required: [true, "Device type is required"],
@@ -94,7 +104,7 @@ const DeviceSchema = new mongoose.Schema({
   },
   lastSeen: {
     type: Date,
-    default: Date.now,
+    default: null,
   },
   isActive: {
     type: Boolean,

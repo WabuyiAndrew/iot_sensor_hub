@@ -642,6 +642,7 @@ const getIngestionHealth = asyncHandler(async (req, res) => {
 
 
 module.exports = {
+  parseSensorHexString,
   createRawSensorData,
   triggerVolumeProcessing,
   getRawSensorDataStats,

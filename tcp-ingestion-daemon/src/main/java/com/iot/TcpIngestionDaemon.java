@@ -120,21 +120,15 @@ public class TcpIngestionDaemon {
                     boolean success = false;
                     if (backendForwarder != null) {
                         try {
-                            // Use asynchronous forwarding to avoid blocking the client handler thread
-                            // The CompletableFuture is not awaited here, allowing immediate response to client
-                            backendForwarder.forwardSensorDataAsync(line, clientInfo)
-                                .thenAccept(result -> {
-                                    if (result) {
-                                        successCount.incrementAndGet();
-                                        // Log success, but response to client is handled below
-                                    } else {
-                                        failureCount.incrementAndGet();
-                                        System.err.println("❌ Backend forwarding failed for " + clientInfo + " (async).");
-                                    }
-                                });
-                            success = true; // Assume success for immediate client response, actual success is async
+                            success = backendForwarder.forwardSensorDataAsync(line, clientInfo).get(50, TimeUnit.SECONDS);
+                            if (success) {
+                                successCount.incrementAndGet();
+                            } else {
+                                failureCount.incrementAndGet();
+                            }
                         } catch (Exception e) {
-                            System.err.println("❌ Backend forwarding error (async setup): " + e.getMessage());
+                            failureCount.incrementAndGet();
+                            System.err.println("❌ Backend forwarding failed: " + e.getMessage());
                             success = false;
                         }
                     }
@@ -256,7 +250,7 @@ public class TcpIngestionDaemon {
      */
     public static void main(String[] args) {
         int port = DEFAULT_PORT;
-        String backendUrl = "http://localhost:5000/api/sensor/raw-data";
+        String backendUrl = "http://localhost:5000/api/ingest/raw-hex";
         
         // Parse command line arguments
         for (int i = 0; i < args.length; i++) {
@@ -304,7 +298,7 @@ public class TcpIngestionDaemon {
         System.out.println("Usage: java -jar tcp-ingestion-daemon.jar [options]");
         System.out.println("Options:");
         System.out.println("  -p, --port <port>      TCP port to listen on (default: 8081)");
-        System.out.println("  -b, --backend <url>    Backend URL (default: http://localhost:5000/api/sensor/raw-data)");
+        System.out.println("  -b, --backend <url>    Backend URL (default: http://localhost:5000/api/ingest/raw-hex)");
         System.out.println("  -h, --help             Show this help message");
     }
 }

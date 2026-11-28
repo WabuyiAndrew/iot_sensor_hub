@@ -100,10 +100,12 @@ function DevicePage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [currentDevice, setCurrentDevice] = useState(null)
+  const [provisionedCredential, setProvisionedCredential] = useState(null)
   const [formState, setFormState] = useState({
     name: "",
     serialNumber: "",
     type: "generic",
+    dataSource: "external_api",
     status: "offline", // Ensure this matches schema enum
     location: "",
     gpsCoordinates: {
@@ -342,6 +344,7 @@ function DevicePage() {
       name: "",
       serialNumber: "",
       type: "generic",
+      dataSource: "external_api",
       status: "offline", // Ensure default status is valid
       location: "",
       gpsCoordinates: {
@@ -367,6 +370,7 @@ function DevicePage() {
       name: device.name,
       serialNumber: device.serialNumber,
       type: device.type || "generic",
+      dataSource: device.dataSource || "external_api",
       status: normalizeStatus(device.status), // Normalize the status
       location: device.location || "",
       gpsCoordinates: {
@@ -436,6 +440,7 @@ function DevicePage() {
       name: formState.name,
       serialNumber: formState.serialNumber,
       type: formState.type,
+      dataSource: formState.dataSource,
       status: normalizeStatus(formState.status), // Ensure status is normalized before sending
       location: formState.location,
       gpsCoordinates: {
@@ -466,11 +471,14 @@ function DevicePage() {
         })
         toast.success(`Device "${dataToSend.name}" updated successfully!`)
       } else {
-        await axios.post(`${API_ORIGIN}/api/devices`, dataToSend, {
+        const response = await axios.post(`${API_ORIGIN}/api/devices`, dataToSend, {
           headers: {
             Authorization: `Bearer ${cookies.token}`,
           },
         })
+        if (response.data.ingestKey) {
+          setProvisionedCredential({ serialNumber: dataToSend.serialNumber, key: response.data.ingestKey })
+        }
         toast.success(`Device "${dataToSend.name}" added successfully!`)
       }
       setIsModalOpen(false)
@@ -489,6 +497,7 @@ function DevicePage() {
   const fetchAnalyticsForDevice = useCallback(
     async (device) => {
       if (!device?.serialNumber || !cookies.token) return null
+      if (device.dataSource === "native") return null
 
       try {
         // Use the correct endpoint with query parameters
@@ -496,8 +505,8 @@ function DevicePage() {
           headers: { Authorization: `Bearer ${cookies.token}` },
           params: {
             deviceType: device.type || "unknown",
-            deviceNumber: device.serialNumber, // Changed from deviceNumber to deviceNo
-            period: "daily",
+            deviceNumber: device.serialNumber,
+            period: "DAILY",
             startDate: moment().subtract(1, "day").format("YYYY-MM-DD"),
           },
         })
@@ -1017,6 +1026,47 @@ function DevicePage() {
                   {formErrors.serialNumber && <p className="text-red-500 text-sm mt-1">{formErrors.serialNumber}</p>}
                 </div>
 
+                {/* Data source */}
+                <div>
+                  <label htmlFor="dataSource" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Data Source
+                  </label>
+                  <select
+                    name="dataSource"
+                    id="dataSource"
+                    value={formState.dataSource || "external_api"}
+                    onChange={handleInputChange}
+                    disabled={Boolean(currentDevice)}
+                    className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white/70 dark:bg-gray-700/70 text-gray-900 dark:text-gray-100"
+                  >
+                    <option value="external_api">External API (existing devices)</option>
+                    <option value="native">Direct device connection</option>
+                  </select>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    {formState.dataSource === "native"
+                      ? "The device will send readings directly to this platform using its generated device key."
+                      : "Readings are mirrored from the configured external data provider."}
+                  </p>
+                  {currentDevice?.dataSource === "native" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const response = await axios.post(`${API_ORIGIN}/api/devices/${currentDevice._id}/ingest-key`, {}, {
+                            headers: { Authorization: `Bearer ${cookies.token}` },
+                          })
+                          setProvisionedCredential({ serialNumber: currentDevice.serialNumber, key: response.data.ingestKey })
+                        } catch (error) {
+                          toast.error(error.response?.data?.message || "Could not rotate the device key")
+                        }
+                      }}
+                      className="mt-2 text-sm font-medium text-blue-700 underline dark:text-blue-300"
+                    >
+                      Rotate device key
+                    </button>
+                  )}
+                </div>
+
                 {/* Device Type */}
                 <div>
                   <label htmlFor="type" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -1238,6 +1288,47 @@ function DevicePage() {
                     {currentDevice ? "Update Device" : "Add Device"}
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {provisionedCredential && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center z-[70] p-4">
+          <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-gray-800 p-6 shadow-2xl">
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Save device credentials</h2>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+              This key is shown once. Store it securely on device {provisionedCredential.serialNumber}; rotate it if it is lost.
+            </p>
+            <code className="mt-4 block break-all rounded-lg bg-gray-100 dark:bg-gray-900 p-4 text-sm text-gray-900 dark:text-gray-100">
+              {provisionedCredential.key}
+            </code>
+            <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+              Send HTTPS POST readings to <code>/api/ingest/readings</code> with this header:
+              <code className="ml-1">Authorization: Device &lt;key&gt;</code>
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(provisionedCredential.key)
+                    toast.success("Device key copied")
+                  } catch {
+                    toast.error("Could not copy the key. Select and copy it manually.")
+                  }
+                }}
+                className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
+              >
+                Copy key
+              </button>
+              <button
+                type="button"
+                onClick={() => setProvisionedCredential(null)}
+                className="rounded-lg bg-gray-200 px-4 py-2 font-medium text-gray-800 dark:bg-gray-700 dark:text-white"
+              >
+                Done
               </button>
             </div>
           </div>

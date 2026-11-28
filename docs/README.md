@@ -1,6 +1,6 @@
 # bonaa platform documentation
 
-This documentation is organized for stakeholders, platform users, operators, and engineers. It describes the repository implementation as reviewed on 27 November 2026. Render dashboard settings and production data were not accessible for this review; deployment-specific values must be confirmed by the service owner.
+This documentation is organized for stakeholders, platform users, operators, and engineers. It describes the repository implementation as reviewed on 28 November 2026. Render dashboard settings and production data were not accessible for this review; deployment-specific values must be confirmed by the service owner.
 
 ## Stakeholders and product users
 
@@ -16,6 +16,7 @@ This documentation is organized for stakeholders, platform users, operators, and
 ## Engineering team
 
 - [Platform overview and architecture](architecture.md)
+- [Native device ingestion and gateway setup](native-device-ingestion.md)
 - [Local development](development.md)
 - [API overview](api.md)
 - [Data model](data-model.md)

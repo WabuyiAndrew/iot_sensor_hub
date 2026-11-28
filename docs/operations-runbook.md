@@ -10,7 +10,8 @@ This runbook covers the current Render-style deployment. Confirm actual service 
 | Render Web Service | Express API and WebSocket endpoint | `/health`, service logs, latest deploy |
 | MongoDB Atlas | Users and application records | Atlas cluster availability, network access, database user, backups |
 | Resend | Password recovery mail | API key/sender configuration and provider delivery logs |
-| External IoT API | Upstream device/status/sensor data | `GET /api/proxy/health`, upstream owner/status |
+| Native devices and TCP gateway | First-party device readings | Device `lastSeen`/status, ingestion responses, WebSocket and database health |
+| External IoT API | Demo/import upstream device/status/sensor data | `GET /api/proxy/health`, upstream owner/status |
 
 ## Routine release
 
@@ -46,10 +47,11 @@ This runbook covers the current Render-style deployment. Confirm actual service 
 
 ### Device or sensor information is stale/unavailable
 
-1. Check whether the affected endpoint is sourced from MongoDB or the external IoT API (see [route reference](route-reference.md)).
-2. Check backend logs for upstream timeout/certificate errors and check upstream provider status.
-3. Confirm the device identifier, latest upstream timestamp, and assignment.
-4. Do not use the current external API integration with sensitive production data until its TLS certificate validation issue is fixed.
+1. Identify whether the device uses `native` or `external_api` and check the response `source` where available.
+2. For native devices, confirm the serial number, active registration, device key (or gateway key), HTTPS path, accepted HTTP response, `lastSeen`, and persisted `SensorData` row. For the TCP path, confirm the daemon can reach Express and the gateway key matches on both services.
+3. For external API devices, check backend logs for upstream timeout/certificate errors and check upstream provider status.
+4. Confirm the measurement timestamp and device assignment. Native devices are marked offline after the configured missed-reading interval (`NATIVE_DEVICE_OFFLINE_AFTER_SECONDS`, default 300 seconds).
+5. Do not use the current external API integration with sensitive production data until its TLS certificate validation issue is fixed.
 
 ### Password recovery mail is not delivered
 

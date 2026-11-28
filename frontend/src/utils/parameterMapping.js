@@ -24,12 +24,20 @@ export const EXTERNAL_API_PARAMETER_MAPPING = {
   // Generic parameters
   battery_level: "batteryLevels",
   batteryLevel: "batteryLevels", // Add this mapping
+  level: "levels",
+  ultrasonic_liquid_level: "levels",
+  pressure_level: "levels",
   error_code: "errorCodes",
   errorCode: "errorCodes", // Add this mapping
   version: "versions",
 }
 
 export const DEVICE_TYPE_PARAMETERS = {
+  Level1: ["level"],
+  Level2: ["level"],
+  radar_level_sensor: ["level"],
+  submersible_level_sensor: ["level"],
+  pressure_transmitter: ["level"],
   WeatherS: [
     "temperature",
     "humidity",

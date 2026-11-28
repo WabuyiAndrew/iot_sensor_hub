@@ -1,10 +1,11 @@
 // src/hooks/useLogout.js
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import toast from 'react-hot-toast'; // For showing success/error messages
 import { useAuth } from '../contexts/AuthContext'; // <--- IMPORT THE AUTH CONTEXT!
 
 function useLogout() {
   const { logout: authContextLogout } = useAuth(); // Get the logout function from AuthContext
+  const logoutStarted = useRef(false);
 
   // IMPORTANT: Removed the callServerLogout function and its internal toast.error.
   // The AuthContext's logout function already handles client-side cleanup (cookie, state, navigation).
@@ -12,6 +13,9 @@ function useLogout() {
   // that does not interfere with the user's immediate logout feedback (the success toast).
 
   const handleLogout = useCallback(async () => {
+    if (logoutStarted.current) return;
+    logoutStarted.current = true;
+
     // 1. Trigger the centralized logout logic from AuthContext.
     // This will handle:
     //    - Setting isManuallyLoggingOut.current to true (to suppress toasts from fetchUserProfile)

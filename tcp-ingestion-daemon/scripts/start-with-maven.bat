@@ -13,7 +13,7 @@ if %ERRORLEVEL% neq 0 (
 echo ✅ Build successful!
 echo.
 echo 🔧 Starting TCP daemon on port 8081...
-echo 🔗 Backend URL: http://localhost:5000/api/sensor/raw-data
+echo 🔗 Backend URL: http://localhost:5000/api/ingest/raw-hex
 echo 🛑 Press Ctrl+C to stop
 echo.
 

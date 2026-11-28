@@ -11,14 +11,18 @@ flowchart LR
   Browser[React web app] -->|HTTPS REST + HttpOnly session cookie| API[Express API]
   Browser <-->|WSS live updates| API
   API --> Mongo[(MongoDB Atlas)]
+  Device[Native device firmware] -->|HTTPS readings + device key| API
+  TCP[TCP FEDC sensor] -->|Trusted network| Gateway[TCP ingestion daemon]
+  Gateway -->|HTTPS raw frame + gateway key| API
   API --> Email[Resend email API]
-  API -->|HTTPS reads and scheduled fetches| Upstream[External IoT API]
+  API -->|Scheduled mirror and demo reads| Upstream[External IoT API]
 ```
 
 - **Frontend:** `frontend/` uses React, React Router, Axios, and WebSocket context. `REACT_APP_BASE_URL` is compiled into the static bundle at build time.
 - **Backend:** `server/server.js` mounts REST routers, authentication, health reporting, WebSocket support, and background work.
 - **Database:** MongoDB stores users, devices, tanks, readings, and related operational records.
-- **Upstream data service:** several device status, analytics, and sensor-reading operations call the fixed endpoint in `server/services/externalApiService.js`. The repository does not establish that devices send telemetry directly to this Express service.
+- **Native ingestion:** `POST /api/ingest/readings` accepts structured JSON using an individual device credential. `POST /api/ingest/raw-hex` accepts existing `FEDC` frames through the TCP daemon using a shared gateway credential. Both require the device to be registered as `dataSource: native`; Express persists readings in `SensorData`, then the database change stream distributes inserts to authorized WebSocket clients. See [native device ingestion](native-device-ingestion.md).
+- **External data adapter:** devices with `dataSource: external_api` continue to use the upstream service in `server/services/externalApiService.js`. The scheduler mirrors external readings into the same local sensor store. Native devices are excluded from external polling. This remains a demo/import source; frontend reads go through the platform API.
 - **Email:** password recovery uses Resend when configured; local SMTP is a development fallback.
 - **Hosting:** the current demo runs as a Render Static Site plus a Render Web Service, with MongoDB Atlas.
 
@@ -30,6 +34,7 @@ flowchart LR
 | `/api/devices` | Device inventory, status, sensor history, device operations |
 | `/api/tank-types` | Tank inventory and volume operations |
 | `/api/sensor` | Sensor readings and analytics |
+| `/api/ingest` | Authenticated native device readings and TCP raw frames |
 | `/api/volume-history` | Tank volume history |
 | `/api/alerts` and `/api/thresholds` | Alerts and alert thresholds |
 | `/api/blog` | Public articles and blog administration |

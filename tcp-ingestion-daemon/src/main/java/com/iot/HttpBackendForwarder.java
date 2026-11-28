@@ -17,12 +17,13 @@ import java.util.concurrent.TimeUnit;
  * Enhanced HTTP Backend Forwarder with proper POST request handling
  */
 public class HttpBackendForwarder {
-    private static final String DEFAULT_BACKEND_URL = "http://localhost:5000/api/sensor/raw-data";
+    private static final String DEFAULT_BACKEND_URL = "http://localhost:5000/api/ingest/raw-hex";
     private static final int CONNECT_TIMEOUT = 10000; // 10 seconds
     private static final int READ_TIMEOUT = 15000; // 15 seconds
     private static final int MAX_RETRIES = 3;
     
     private final String backendUrl;
+    private final String gatewayKey = System.getenv("DEVICE_INGEST_GATEWAY_KEY");
     private final ObjectMapper objectMapper;
     private final ExecutorService executorService;
     
@@ -59,6 +60,10 @@ public class HttpBackendForwarder {
     public boolean forwardSensorData(String hexData, String clientInfo) {
         if (hexData == null || hexData.trim().isEmpty()) {
             System.err.println("❌ Cannot forward empty hex data");
+            return false;
+        }
+        if (gatewayKey == null || gatewayKey.isBlank()) {
+            System.err.println("❌ DEVICE_INGEST_GATEWAY_KEY is not configured");
             return false;
         }
         
@@ -109,6 +114,9 @@ public class HttpBackendForwarder {
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent", "TCP-Ingestion-Daemon/1.0");
             connection.setRequestProperty("Connection", "close");
+            if (gatewayKey != null && !gatewayKey.isBlank()) {
+                connection.setRequestProperty("Authorization", "Gateway " + gatewayKey);
+            }
             
             // Set timeouts
             connection.setConnectTimeout(CONNECT_TIMEOUT);
@@ -217,7 +225,7 @@ public class HttpBackendForwarder {
         try {
             System.out.println("🧪 Testing backend connection...");
             
-            URL url = new URL(backendUrl.replace("/raw-data", "/health"));
+            URL url = new URL(backendUrl.replace("/api/ingest/raw-hex", "/health"));
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             
             connection.setRequestMethod("GET");

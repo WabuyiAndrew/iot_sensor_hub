@@ -14,6 +14,10 @@ Create `frontend/.env` from `frontend/.env.example` and set `REACT_APP_BASE_URL=
 
 Never commit `.env` files, real credentials, database exports, or user data.
 
+## Trying native device ingestion locally
+
+Create a device in the UI and choose **Direct device connection** to receive its per-device ingestion key. For local development, send structured readings to `http://localhost:<PORT>/api/ingest/readings` with `Authorization: Device <key>`; the server enforces HTTPS for this route in production. If exercising the TCP daemon, set `DEVICE_INGEST_GATEWAY_KEY` in `server/.env` and in the daemon process environment to the same generated secret. The detailed payload and gateway instructions are in [native device ingestion](native-device-ingestion.md).
+
 ## Install and start
 
 From the repository root, use two terminals:

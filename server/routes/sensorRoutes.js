@@ -14,8 +14,7 @@ const {
 const {
   getRawSensorDataPaginated,
   getSensorDataById,
-  getSensorDataByDeviceIdAndParameter,
-  createSensorDataReading,
+  getSensorDataByDeviceNumberAndParameter,
   cleanupOldSensorData,
   getLatestAnalyticsData,
 } = require("../controllers/sensorDataController")
@@ -25,8 +24,6 @@ const {
   getHistoricalAnalytics,
   getHistoricalRange,
 } = require("../controllers/analyticsController")
-
-const { processSensorData } = require("../services/sensorDataProcessor")
 
 const { clearThresholdCache, getCachedThresholds, loadThresholds } = require("../services/alertGenerator")
 
@@ -52,40 +49,13 @@ router.get("/sensor-data", getRawSensorDataPaginated)
 router.get("/analytic-data", getAnalyticSensorData)
 router.get("/historical-analytics", getHistoricalAnalytics)
 router.get("/historical-range", getHistoricalRange)
-router.get("/latest-analytics/:serialNumber", getLatestAnalyticsData)
+router.get("/latest-analytics/:deviceNumber", getLatestAnalyticsData)
 
 // 2️⃣ Specific device parameter history
-router.get("/device/:serialNumber/:parameter", getSensorDataByDeviceIdAndParameter)
+router.get("/device/:deviceNumber/:parameter", getSensorDataByDeviceNumberAndParameter)
 
 // 3️⃣ Sensor record by MongoDB ObjectId only (regex to avoid conflicts)
 router.get("/:id([0-9a-fA-F]{24})", getSensorDataById)
-
-// 4️⃣ Raw data ingestion and creation with alert processing
-router.post(
-  "/raw-data",
-  asyncHandler(async (req, res) => {
-    try {
-      const sensorData = await createSensorDataReading(req.body)
-
-      // Process alerts after saving sensor data
-      const alertResult = await processSensorData(req.body)
-
-      res.status(200).json({
-        success: true,
-        message: "Sensor data saved successfully",
-        data: sensorData,
-        alertsGenerated: alertResult.alertsGenerated,
-        alertsSummary: alertResult.summary,
-      })
-    } catch (error) {
-      console.error("Error saving sensor data:", error)
-      res.status(500).json({
-        success: false,
-        message: "We couldn’t save this sensor reading. Please try again shortly.",
-      })
-    }
-  }),
-)
 
 // 5️⃣ Admin-only routes
 router.delete("/cleanup", authorizeRoles("admin"), cleanupOldSensorData)

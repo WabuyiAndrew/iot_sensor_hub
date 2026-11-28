@@ -14,7 +14,7 @@ public class HttpBackendForwarderTest {
     
     @BeforeEach
     void setUp() {
-        forwarder = new HttpBackendForwarder("http://localhost:5000/api/sensor/raw-data");
+        forwarder = new HttpBackendForwarder("http://localhost:5000/api/ingest/raw-hex");
     }
     
     @AfterEach

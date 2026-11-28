@@ -12,25 +12,25 @@ const Device = require("../models/Device");
 const aggregatableFields = [
   "temperature", "humidity", "pm25", "pm10", "co2", "atmosphericPressure",
   "windSpeed", "windDir", "rainfall", "totalSolarRadiation", "noise",
-  "ultrasonic_liquid_level", "pressure_level", "liquid_level_raw",
+  "ultrasonic_liquid_level", "pressure_level", "liquid_level_raw", "level",
   "signalStrength", "battery_level", "errorCode", "versionNumber"
 ];
 
 
 /**
  * @desc Get latest analytics snapshot (remains local)
- * @route GET /api/sensor/latest-analytics/:serialNumber
+ * @route GET /api/sensor/latest-analytics/:deviceNumber
  */
 exports.getLatestAnalyticsData = asyncHandler(async (req, res, next) => {
-  const { serialNumber } = req.params;
+  const { deviceNumber } = req.params;
 
-  if (!serialNumber) {
-    return next(new ErrorResponse("Missing required parameter: serialNumber", 400));
+  if (!deviceNumber) {
+    return next(new ErrorResponse("Missing required parameter: deviceNumber", 400));
   }
 
-  const device = await Device.findOne({ serialNumber });
+  const device = await Device.findOne({ serialNumber: deviceNumber });
   if (!device) {
-    return next(new ErrorResponse(`Device not found with serial: ${serialNumber}`, 404));
+    return next(new ErrorResponse(`Device not found with device number: ${deviceNumber}`, 404));
   }
   if (req.user?.role !== "admin" && String(device.assignedToUser) !== String(req.user._id)) {
     return next(new ErrorResponse("You are not assigned to this device", 403))
@@ -159,16 +159,16 @@ exports.getLatestAnalyticsData = asyncHandler(async (req, res, next) => {
 exports.getRawSensorDataPaginated = asyncHandler(async (req, res, next) => {
   const page = Math.max(0, Number.parseInt(req.query.page, 10) || 0)
   const size = Math.min(100, Math.max(1, Number.parseInt(req.query.size, 10) || 10))
-  const { deviceId } = req.query
+  const { deviceNumber } = req.query
   const filter = {};
 
   if (req.user?.role !== "admin") {
     const assignedDevices = await Device.find({ assignedToUser: req.user._id }).select("serialNumber").lean()
     const allowedSerials = assignedDevices.map((device) => device.serialNumber)
-    if (deviceId && !allowedSerials.includes(deviceId)) return next(new ErrorResponse("You are not assigned to this device", 403))
-    filter.sensorId = deviceId ? deviceId : { $in: allowedSerials }
-  } else if (deviceId) {
-    filter.sensorId = deviceId
+    if (deviceNumber && !allowedSerials.includes(deviceNumber)) return next(new ErrorResponse("You are not assigned to this device", 403))
+    filter.sensorId = deviceNumber ? deviceNumber : { $in: allowedSerials }
+  } else if (deviceNumber) {
+    filter.sensorId = deviceNumber
   }
 
   const totalElements = await SensorData.countDocuments(filter);
@@ -221,15 +221,15 @@ exports.getRawSensorDataPaginated = asyncHandler(async (req, res, next) => {
 
 /**
  * @desc Get sensor data by device serial number and parameter from local database
- * @route GET /api/sensordata/device/:serialNumber/:parameter
+ * @route GET /api/sensor/device/:deviceNumber/:parameter
  * @access Private/Admin, User (if authorized)
  */
-exports.getSensorDataByDeviceIdAndParameter = asyncHandler(async (req, res, next) => {
-  const { serialNumber, parameter } = req.params
+exports.getSensorDataByDeviceNumberAndParameter = asyncHandler(async (req, res, next) => {
+  const { deviceNumber, parameter } = req.params
   const { hours = 24, limit = 100, startDate, endDate } = req.query
 
   if (req.user?.role !== "admin") {
-    const assignedDevice = await Device.findOne({ serialNumber, assignedToUser: req.user._id }).select("_id").lean()
+    const assignedDevice = await Device.findOne({ serialNumber: deviceNumber, assignedToUser: req.user._id }).select("_id").lean()
     if (!assignedDevice) return next(new ErrorResponse("You are not assigned to this device", 403))
   }
 
@@ -269,9 +269,9 @@ exports.getSensorDataByDeviceIdAndParameter = asyncHandler(async (req, res, next
 
   try {
     // Find the local deviceId using the serial number
-    const device = await Device.findOne({ serialNumber: serialNumber })
+    const device = await Device.findOne({ serialNumber: deviceNumber })
     if (!device) {
-      return next(new ErrorResponse(`Device not found with serial number ${serialNumber}`, 404, "NOT_FOUND"))
+      return next(new ErrorResponse(`Device not found with device number ${deviceNumber}`, 404, "NOT_FOUND"))
     }
 
     let queryStartDate, queryEndDate
@@ -308,7 +308,7 @@ exports.getSensorDataByDeviceIdAndParameter = asyncHandler(async (req, res, next
       data: data,
       source: "local_database",
       query: {
-        serialNumber,
+        deviceNumber,
         parameter,
         hours: Number.parseInt(hours),
         limit: Number.parseInt(limit),

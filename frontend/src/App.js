@@ -1,7 +1,6 @@
 "use client"
 
 import { BrowserRouter, Link } from "react-router-dom"
-import { AnimatePresence } from "framer-motion"
 import { Route, Routes, useLocation } from "react-router-dom"
 import { CookiesProvider } from "react-cookie"
 import { Toaster } from "react-hot-toast"
@@ -44,14 +43,13 @@ import AlertsPage from "./pages/AlertsPage.js"
 
 axios.defaults.withCredentials = true
 
-function RoutesWithAnimation() {
+function AppRoutes() {
   const location = useLocation()
   const { connectionStatus, manualReconnect } = useWebSocket()
 
   return (
     <>
-      <AnimatePresence mode="wait">
-        <Routes location={location} key={location.key}>
+      <Routes location={location}>
           {/* Public Routes */}
           <Route path="/" element={<LandingPage />} />
           <Route path="/blog" element={<BlogListing />} />
@@ -98,8 +96,7 @@ function RoutesWithAnimation() {
               </main>
             }
           />
-        </Routes>
-      </AnimatePresence>
+      </Routes>
 
       {/* Enhanced Toast Configuration */}
       <Toaster
@@ -160,7 +157,7 @@ function App() {
               <WebSocketProvider>
                 <GlobalAlertsProvider>
                   <ToastProvider>
-                    <RoutesWithAnimation />
+                    <AppRoutes />
                   </ToastProvider>
                 </GlobalAlertsProvider>
               </WebSocketProvider>

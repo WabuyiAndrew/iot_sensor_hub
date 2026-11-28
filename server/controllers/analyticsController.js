@@ -2,6 +2,8 @@ const { ErrorResponse } = require("../utils/errorResponse");
 const asyncHandler = require("../middleware/asyncHandler");
 const externalApiService = require("../services/externalApiService");
 const Device = require("../models/Device");
+const SensorData = require("../models/SensorData");
+const sensorDataService = require("../services/sensorDataService");
 
 const ensureDeviceAccess = async (req, deviceNumber) => {
   if (req.user?.role === "admin") return true
@@ -14,7 +16,7 @@ const ensureDeviceAccess = async (req, deviceNumber) => {
  * @route GET /api/sensor/analytic-data
  */
 exports.getAnalyticSensorData = asyncHandler(async (req, res, next) => {
-  // Use deviceType and deviceNumber directly from the query, as per the external API docs
+  // The app-facing API uses deviceNumber; externalApiService maps it to deviceNo.
   const deviceType = req.query.deviceType;
   const deviceNumber = req.query.deviceNumber;
   const period = req.query.period || 'daily';
@@ -62,7 +64,7 @@ exports.getHistoricalAnalytics = asyncHandler(async (req, res, next) => {
   const apiOptions = {
     startDate: startDateObj.toISOString().split('T')[0],
     deviceType,
-    deviceNo: deviceNumber,
+    deviceNumber,
     period: period.toUpperCase(),
   };
 
@@ -94,6 +96,7 @@ exports.getHistoricalRange = asyncHandler(async (req, res, next) => {
   if (!deviceType) {
     return next(new ErrorResponse("Missing required parameter: deviceType", 400));
   }
+  if (!["day", "week", "month"].includes(String(groupBy).toLowerCase())) return next(new ErrorResponse("Invalid groupBy parameter. Use day, week, or month.", 400));
   if (!(await ensureDeviceAccess(req, deviceNumber))) return next(new ErrorResponse("Device access denied", 403))
   
   if (!from || !to) {
@@ -107,41 +110,30 @@ exports.getHistoricalRange = asyncHandler(async (req, res, next) => {
     return next(new ErrorResponse("Invalid date format. Use ISO 8601 format.", 400));
   }
 
-  // Map groupBy to the period format expected by the external service
-  let period;
-  switch (groupBy.toLowerCase()) {
-    case 'day':
-      period = 'DAILY';
-      break;
-    case 'week':
-      period = 'WEEKLY';
-      break;
-    case 'month':
-      period = 'MONTHLY';
-      break;
-    default:
-      return next(new ErrorResponse("Invalid groupBy parameter. Use 'day', 'week', or 'month'.", 400));
-  }
+  if (startDate > endDate) return next(new ErrorResponse("from must be on or before to", 400));
 
-  // Fetch pre-aggregated data from the external API based on the date range and grouping
-  const externalData = await externalApiService.getAnalyticsData({
-    deviceType,
-    deviceNo: deviceNumber, // Use deviceNo to match the external API
-    startDate: startDate.toISOString().split('T')[0], // The external API expects YYYY-MM-DD
-    endDate: endDate.toISOString().split('T')[0], // The external API expects YYYY-MM-DD
-  });
-
-  if (!externalData || !externalData.data || Object.keys(externalData.data).length === 0) {
-    return next(new ErrorResponse("No data found for the specified date range.", 404));
-  }
-
-  res.status(200).json({
-    success: true,
-    deviceType,
-    deviceNumber,
-    groupBy,
-    data: externalData.data.analytics.periodic,
-    summary: externalData.data.analytics.overall,
-    source: "external_api"
-  });
+  // Raw readings are the only source that can honor both ends of a custom range.
+  // The upstream analytics contract accepts startDate + period, but no endDate.
+  const device = await Device.findOne({ serialNumber: deviceNumber });
+  if (!device) return next(new ErrorResponse("Device not found", 404));
+  const startInclusive = new Date(from);
+  const endExclusive = new Date(to);
+  endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+  const rangeFilter = {
+    deviceId: device._id,
+    timestamp: { $gte: startInclusive, $lt: endExclusive },
+  };
+  const existingCount = await SensorData.countDocuments(rangeFilter);
+  // Skip the slow global upstream scan when this interval is already mirrored locally.
+  const backfill = existingCount || device.dataSource === "native"
+    ? { pagesScanned: 0, coverageComplete: device.dataSource === "native" ? true : null }
+    : await sensorDataService.backfillExternalRange(device, from, to);
+  const readings = await SensorData.find(rangeFilter).sort({ timestamp: 1 }).limit(10000).lean();
+  const parameter = deviceType.toLowerCase().startsWith("level") ? "level" : null;
+  const values = readings.map((reading) => parameter ? reading[parameter] : null).filter((value) => Number.isFinite(value));
+  const responseSource = device.dataSource === "native" ? "native_database" : "external_api_mirror";
+  if (!readings.length) return res.status(200).json({ success: true, deviceType, deviceNumber, groupBy, data: { levels: [] }, summary: null, points: [], source: responseSource, coverageComplete: backfill.coverageComplete });
+  const points = readings.filter((reading) => parameter ? Number.isFinite(reading[parameter]) : Number.isFinite(reading.temperature)).map((reading) => ({ timestamp: reading.timestamp, value: parameter ? reading[parameter] : reading.temperature, deviceType: reading.sensorType }));
+  const summary = values.length ? { maxLevel: Math.max(...values), minLevel: Math.min(...values), avgLevel: values.reduce((sum, value) => sum + value, 0) / values.length } : null;
+  return res.status(200).json({ success: true, deviceType, deviceNumber, groupBy, data: { levels: points.map((point) => point.value) }, summary, points, source: responseSource, coverageComplete: backfill.coverageComplete });
 });

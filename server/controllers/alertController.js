@@ -515,13 +515,24 @@ const getDeviceStats = asyncHandler(async (req, res, next) => {
     // NOTE: This relies on the queries themselves returning 0 if no documents match
   }
 
-  // Get device counts
-  const totalDevices = await Device.countDocuments(deviceQuery)
-  const activeDevices = await Device.countDocuments({ ...deviceQuery, status: "active" })
-  const inactiveDevices = await Device.countDocuments({ ...deviceQuery, status: "inactive" })
-
-  // Get tank counts
-  const totalTanks = await TankType.countDocuments(tankQuery)
+  // Device.status uses online/offline/maintenance. Aggregate once instead of
+  // running three separate counts (including two values the schema never stores).
+  const [deviceStats, totalTanks] = await Promise.all([
+    Device.aggregate([
+      { $match: deviceQuery },
+      {
+        $group: {
+          _id: null,
+          totalDevices: { $sum: 1 },
+          activeDevices: { $sum: { $cond: [{ $eq: ["$status", "online"] }, 1, 0] } },
+          inactiveDevices: { $sum: { $cond: [{ $eq: ["$status", "offline"] }, 1, 0] } },
+        },
+      },
+      { $project: { _id: 0, totalDevices: 1, activeDevices: 1, inactiveDevices: 1 } },
+    ]),
+    TankType.countDocuments(tankQuery),
+  ])
+  const { totalDevices = 0, activeDevices = 0, inactiveDevices = 0 } = deviceStats[0] || {}
 
   res.status(200).json({
     success: true,

@@ -1,6 +1,6 @@
 # Backend route reference
 
-This table covers route groups mounted by `server/server.js`, reviewed 27 November 2026. Prefixes are relative to the API origin. The `user`, `technician`, and `admin` labels describe route middleware; controllers can add further ownership checks. Validate actual access in code before changing roles or publishing a formal OpenAPI contract.
+This table covers route groups mounted by `server/server.js`, reviewed 28 November 2026. Prefixes are relative to the API origin. The `user`, `technician`, and `admin` labels describe route middleware; controllers can add further ownership checks. Validate actual access in code before changing roles or publishing a formal OpenAPI contract.
 
 ## Health and external service
 
@@ -40,6 +40,7 @@ This table covers route groups mounted by `server/server.js`, reviewed 27 Novemb
 | `DELETE` | `/unlink-from-tank/:deviceId` | Admin |
 | `GET` | `/all-sensor-data` | Admin |
 | `GET` | `/sensor-data/my-devices`, `/sensor-data/latest/:deviceId`, `/sensor-data/history/:deviceId` | User/admin/technician |
+| `POST` | `/:id/ingest-key` | Admin; rotates the key for a native device and returns it once |
 | `POST` | `/:deviceId/process-volume` | User/admin/technician; controller handles resource checks |
 | `GET` | `/:id` | User/admin/technician |
 | `PUT`, `DELETE` | `/:id` | Admin |
@@ -58,12 +59,34 @@ All routes below require authentication except the listed health endpoint.
 | --- | --- | --- |
 | `GET` | `/health` | Public |
 | `GET` | `/sensor-data`, `/analytic-data`, `/historical-analytics`, `/historical-range`, `/latest-analytics/:serialNumber`, `/device/:serialNumber/:parameter`, `/:id` | Authenticated; verify ownership/filtering in controller |
-| `POST` | `/raw-data` | Authenticated; route calls a sensor creation controller that currently returns a placeholder error, so do not treat as a supported ingestion contract |
 | `DELETE` | `/cleanup` | Admin |
 | `POST` | `/scheduler/start`, `/scheduler/stop`, `/scheduler/trigger/ingestion`, `/scheduler/trigger/cleanup` | Admin |
 | `GET` | `/scheduler/status` | Admin |
 | `POST` | `/alert-cache/clear`, `/alert-cache/reload` | Admin |
 | `GET` | `/alert-cache/status` | Admin |
+
+## First-party device ingestion (`/api/ingest`)
+
+These ingestion routes write normalized readings to the platform's `SensorData` collection. Readings are broadcast to authenticated WebSocket clients after persistence. Register a native device first; the frontend can issue the individual device key when creating it. See [native device ingestion](native-device-ingestion.md) for TCP gateway configuration and full guidance.
+
+| Method | Path | Authentication |
+| --- | --- | --- |
+| `POST` | `/readings` | `Authorization: Device <per-device-key>`; device must be registered with `dataSource: native` |
+| `POST` | `/raw-hex` | `Authorization: Gateway <DEVICE_INGEST_GATEWAY_KEY>`; used by the TCP ingestion daemon |
+
+Structured reading example:
+
+```json
+{
+  "deviceNumber": "16098522754E",
+  "timestamp": "2026-11-28T07:00:00Z",
+  "readings": { "level": 2.97 }
+}
+```
+
+Never send device or gateway credentials over public plain HTTP. For the TCP daemon, expose its listening port only to a trusted network or VPN and forward to Express over HTTPS in deployment.
+
+`/readings` authenticates each device with its own key. `/raw-hex` authenticates the TCP daemon with the shared `DEVICE_INGEST_GATEWAY_KEY`; the gateway route maps the decoded serial number to an existing native device. Do not treat the gateway key as a per-device credential.
 
 Some read endpoints proxy the configured upstream service, while MongoDB models also exist for local sensor data. Confirm source and persistence semantics for each integration before building against it.
 

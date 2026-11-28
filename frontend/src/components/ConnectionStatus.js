@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { motion, AnimatePresence } from "framer-motion"
 
 const ConnectionStatus = ({ connectionStatus, onReconnect }) => {
   const [isVisible, setIsVisible] = useState(false)
@@ -80,34 +79,27 @@ const ConnectionStatus = ({ connectionStatus, onReconnect }) => {
   const config = getStatusConfig()
 
   return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0, y: 50 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 50 }}
-        className="fixed bottom-4 right-4 z-50"
-      >
-        <div className={`${config.color} text-white px-4 py-3 rounded-lg shadow-lg max-w-sm`}>
-          <div className="flex items-center space-x-3">
-            <span className="text-lg">{config.icon}</span>
-            <div className="flex-1">
-              <div className="font-semibold text-sm">{config.title}</div>
-              <div className="text-xs opacity-90">{config.message}</div>
-            </div>
-            {(connectionStatus?.status === "failed" ||
-              connectionStatus?.status === "auth-failed" ||
-              connectionStatus?.status === "data-timeout") && (
-              <button
-                onClick={onReconnect}
-                className="bg-white bg-opacity-20 hover:bg-opacity-30 px-3 py-1 rounded text-xs font-medium transition-colors"
-              >
-                Retry
-              </button>
-            )}
+    <div className="fixed bottom-4 right-4 z-50">
+      <div className={`${config.color} text-white px-4 py-3 rounded-lg shadow-lg max-w-sm`}>
+        <div className="flex items-center space-x-3">
+          <span className="text-lg">{config.icon}</span>
+          <div className="flex-1">
+            <div className="font-semibold text-sm">{config.title}</div>
+            <div className="text-xs opacity-90">{config.message}</div>
           </div>
+          {(connectionStatus?.status === "failed" ||
+            connectionStatus?.status === "auth-failed" ||
+            connectionStatus?.status === "data-timeout") && (
+            <button
+              onClick={onReconnect}
+              className="bg-white bg-opacity-20 hover:bg-opacity-30 px-3 py-1 rounded text-xs font-medium transition-colors"
+            >
+              Retry
+            </button>
+          )}
         </div>
-      </motion.div>
-    </AnimatePresence>
+      </div>
+    </div>
   )
 }
 

@@ -17,7 +17,7 @@ if (mongoose.models.SensorData) {
         type: String,
         index: true,
         uppercase: true,
-        match: [/^[0-9A-F]{12}$/, "Sensor ID must be 12 hexadecimal characters"],
+        trim: true,
       },
 
       sessionId: {
@@ -59,6 +59,12 @@ if (mongoose.models.SensorData) {
         type: Date,
         required: [true, "Timestamp is required"],
       },
+      source: {
+        type: String,
+        enum: ["external_api", "native_device"],
+        default: "external_api",
+        index: true,
+      },
       // Raw data payload from the external API
       data: {
         header: String,

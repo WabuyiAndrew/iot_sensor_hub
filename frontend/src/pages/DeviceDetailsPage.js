@@ -253,7 +253,7 @@ const GAUGE_PARAMETERS_CONFIG = {
 const DeviceDetailsPage = () => {
   const { deviceId } = useParams();
   const wsContext = useWebSocket();
-  const { subscribeToDevice, getDeviceSensorData, isConnected, connectionStatus } = wsContext || {};
+  const { getDeviceSensorData, isConnected, connectionStatus } = wsContext || {};
   const [device, setDevice] = useState(null);
   const [currentSensorData, setCurrentSensorData] = useState({});
   const [analyticsData, setAnalyticsData] = useState({});
@@ -278,8 +278,9 @@ const DeviceDetailsPage = () => {
 
   // Debounce for historical data fetch
   const fetchHistoricalDataDebounceRef = useRef(null);
-  const lastRealTimeUpdateRef = useRef(null);
   const pulseIntervalRef = useRef(null);
+  const currentSensorRequestRef = useRef(null);
+  const analyticsRequestsRef = useRef(new Map());
 
   // System monitoring integration
   const { systemHealth, isHealthy, isDegraded, isUnhealthy } = useSystemMonitoring({
@@ -306,46 +307,57 @@ const DeviceDetailsPage = () => {
   const getUserRole = useCallback(() => {
     try {
       if (cookies.token) {
-        const payload = JSON.parse(atob(cookies.token.split(".")[1]));
+        const encodedPayload = cookies.token.split(".")[1];
+        if (!encodedPayload) return "user";
+        const base64Payload = encodedPayload.replace(/-/g, "+").replace(/_/g, "/");
+        const paddedPayload = base64Payload.padEnd(Math.ceil(base64Payload.length / 4) * 4, "=");
+        const payload = JSON.parse(atob(paddedPayload));
         return payload.role || "user";
       }
       return "user";
-    } catch (error) {
-      console.error("Error decoding token:", error);
+    } catch {
       return "user";
     }
   }, [cookies.token]);
 
   // Enhanced current sensor data fetching - fallback method
   const fetchCurrentSensorData = useCallback(async () => {
-    if (!device?.serialNumber || !cookies.token) {
-      console.log("Cannot fetch sensor data - missing device serial or token");
-      return;
-    }
+    if (!device?.serialNumber || !cookies.token) return;
+    if (currentSensorRequestRef.current) return currentSensorRequestRef.current;
 
     setSensorDataLoading(true);
-    try {
-      const response = await axios.get(`${API_ORIGIN}/api/devices/sensor-data/latest/${device.serialNumber}`, {
-        headers: { Authorization: `Bearer ${cookies.token}` },
-      });
-      if (response.data.success && response.data.data) {
-        setCurrentSensorData({
-          ...response.data.data,
-          last_updated: response.data.data.timestamp || new Date().toISOString(),
+    const request = (async () => {
+      try {
+        const response = await axios.get(`${API_ORIGIN}/api/devices/sensor-data/latest/${device.serialNumber}`, {
+          headers: { Authorization: `Bearer ${cookies.token}` },
+          params: { deviceType: device.type },
         });
-        console.log("✅ Current sensor data loaded from local database:", response.data.data);
-      } else {
+        if (response.data.success && response.data.data) {
+          const upstreamDeviceType = response.data.data.deviceType || response.data.data.sensorType;
+          if (upstreamDeviceType && upstreamDeviceType !== "unknown") {
+            setDevice((currentDevice) =>
+              currentDevice && currentDevice.type !== upstreamDeviceType
+                ? { ...currentDevice, type: upstreamDeviceType }
+                : currentDevice,
+            );
+          }
+          setCurrentSensorData({
+            ...response.data.data,
+            last_updated: response.data.data.timestamp || new Date().toISOString(),
+          });
+        } else {
+          setCurrentSensorData({});
+        }
+      } catch {
         setCurrentSensorData({});
-        console.log("No sensor data available from local database");
+      } finally {
+        setSensorDataLoading(false);
+        currentSensorRequestRef.current = null;
       }
-    } catch (error) {
-      console.error("Error fetching sensor data from local database:", error);
-      setCurrentSensorData({});
-    } finally {
-      setSensorDataLoading(false);
-    }
+    })();
+    currentSensorRequestRef.current = request;
+    return request;
   }, [cookies.token, device?.serialNumber, device?.type]);
-
   // Fetch device details - matches backend GET /api/devices/:id
   const fetchDeviceDetails = useCallback(async () => {
     setLoading(true);
@@ -413,119 +425,14 @@ const DeviceDetailsPage = () => {
 
   // FIXED: Enhanced fetchLatestAnalyticsWithDeviceType - more reliable method
   const fetchLatestAnalyticsWithDeviceType = useCallback(async () => {
-    if (!device?.serialNumber || !device?.type || !cookies.token) {
-      console.log("Cannot fetch analytics - missing device info or token");
-      return;
-    }
-
-    console.log(`🔄 Fetching device-specific analytics for type: ${device.type}, serial: ${device.serialNumber}`);
-    setSensorDataLoading(true);
-
-    try {
-      // Use the historical-range endpoint for today to get latest data with proper device type filtering
-      const today = format(new Date(), 'yyyy-MM-dd');
-
-      const response = await axios.get(`${API_ORIGIN}/api/sensor/historical-range`, {
-        headers: { Authorization: `Bearer ${cookies.token}` },
-        params: {
-          deviceType: device.type,
-          deviceNumber: device.serialNumber,
-          from: today,
-          to: today,
-          latest: true // Request only the latest reading
-        },
-      });
-
-      console.log("✅ Device-specific analytics response:", response.data);
-
-      if (response.data.success && response.data.data) {
-        // Process the data to get the latest readings
-        let latestData = {};
-
-        if (Array.isArray(response.data.data) && response.data.data.length > 0) {
-          // Get the most recent data point
-          latestData = response.data.data[response.data.data.length - 1];
-        } else if (typeof response.data.data === 'object') {
-          latestData = response.data.data;
-        }
-
-        setCurrentSensorData({
-          ...latestData,
-          last_updated: latestData.timestamp || new Date().toISOString(),
-        });
-
-        console.log(`✅ Device-specific current data set for ${device.type}:`, latestData);
-      } else {
-        console.log("❌ No device-specific data available");
-        // Try the direct local database approach
-        await fetchCurrentSensorData();
-      }
-    } catch (error) {
-      console.error("❌ Error fetching device-specific analytics:", error);
-
-      // Final fallback to local database sensor data endpoint
-      console.log("🔄 Trying local database fallback...");
-      await fetchCurrentSensorData();
-    } finally {
-      setSensorDataLoading(false);
-    }
-  }, [cookies.token, device?.type, device?.serialNumber, fetchCurrentSensorData]);
-
+    await fetchCurrentSensorData();
+  }, [fetchCurrentSensorData]);
   // Handle custom date range changes from MonthSelector
   const handleDateRangeChange = useCallback((startDate, endDate) => {
     console.log("📅 Date range changed:", { startDate, endDate });
     setCustomStartDate(startDate);
     setCustomEndDate(endDate);
   }, []);
-
-  // FIXED: Fetch daily data using historical-range endpoint with proper device type
-  const fetchDailyDataViaHistoricalRange = useCallback(async () => {
-    if (!device?.type || !device?.serialNumber || !cookies.token) {
-      console.log("Cannot fetch daily data - missing device info or token");
-      return;
-    }
-
-    console.log(`🔄 Fetching daily data via historical-range for device: ${device.type}, serial: ${device.serialNumber}`);
-    setSensorDataLoading(true);
-
-    try {
-      // Get today's date in YYYY-MM-DD format
-      const today = format(new Date(), 'yyyy-MM-dd');
-
-      const response = await axios.get(`${API_ORIGIN}/api/sensor/historical-range`, {
-        headers: { Authorization: `Bearer ${cookies.token}` },
-        params: {
-          deviceType: device.type, // CRITICAL: This ensures device-specific data
-          deviceNumber: device.serialNumber,
-          from: today,
-          to: today,
-        },
-      });
-
-      console.log(`✅ Daily historical-range response for ${device.type}:`, response.data);
-
-      if (response.data.success && response.data.data) {
-        setAnalyticsData(response.data.data);
-        console.log(`✅ Daily data via historical-range loaded for ${device.type}:`, response.data.data);
-      } else {
-        setAnalyticsData({});
-        console.log("❌ No daily data from historical-range endpoint");
-      }
-    } catch (error) {
-      console.error("❌ Error fetching daily data via historical-range:", error);
-      console.log("Error response:", error.response?.data);
-      setAnalyticsData({});
-
-      // Show more specific error message
-      if (error.response?.status === 400) {
-        toast.error(`Failed to fetch daily data for ${device.type} - invalid parameters`);
-      } else {
-        toast.error(`Failed to fetch sensor data for ${device.type}`);
-      }
-    } finally {
-      setSensorDataLoading(false);
-    }
-  }, [cookies.token, device?.type, device?.serialNumber]);
 
   // FIXED: Fetch historical analytics with proper device type validation
   const fetchHistoricalAnalytics = useCallback(async () => {
@@ -534,55 +441,53 @@ const DeviceDetailsPage = () => {
       return;
     }
 
-    // For daily range, use the new historical-range endpoint
-    if (selectedRange === "daily") {
-      return fetchDailyDataViaHistoricalRange();
-    }
-
-    console.log(
-      `🔄 Fetching historical analytics for device: ${device.type}, serial: ${device.serialNumber}, period: ${selectedRange}`,
-    );
+    console.log(`Loading ${selectedRange} readings for ${device.serialNumber}`);
     setSensorDataLoading(true);
+    setHistoricalRangeData({});
+    setAnalyticsData({});
 
     try {
-      // Calculate start date based on selected range
-      let startDate;
-      if (selectedRange === "weekly") {
-        startDate = format(subDays(new Date(), 7), 'yyyy-MM-dd');
-      } else if (selectedRange === "monthly") {
-        startDate = format(subDays(new Date(), 30), 'yyyy-MM-dd');
-      } else {
-        startDate = format(new Date(), 'yyyy-MM-dd');
-      }
-
-      const response = await axios.get(`${API_ORIGIN}/api/sensor/analytic-data`, {
+      const now = new Date();
+      const rangeStart = selectedRange === "weekly"
+        ? subDays(now, 6)
+        : selectedRange === "monthly"
+          ? new Date(now.getFullYear(), now.getMonth(), 1)
+          : now;
+      const groupBy = selectedRange === "monthly" ? "month" : selectedRange === "weekly" ? "week" : "day";
+      const from = format(rangeStart, "yyyy-MM-dd");
+      const to = format(now, "yyyy-MM-dd");
+      const requestKey = `${device.serialNumber}:${from}:${to}:${groupBy}`;
+      let request = analyticsRequestsRef.current.get(requestKey);
+      if (!request) {
+        request = axios.get(`${API_ORIGIN}/api/sensor/historical-range`, {
         headers: { Authorization: `Bearer ${cookies.token}` },
         params: {
-          deviceType: device.type, // CRITICAL: This ensures device-specific data
+          deviceType: device.type,
           deviceNumber: device.serialNumber,
-          period: selectedRange,
-          startDate: startDate,
+          from,
+          to,
+          groupBy,
         },
-      });
-
-      console.log(`✅ Historical analytics response for ${device.type}:`, response.data);
+        }).finally(() => analyticsRequestsRef.current.delete(requestKey));
+        analyticsRequestsRef.current.set(requestKey, request);
+      }
+      const response = await request;
 
       if (response.data.success && response.data.data) {
-        setAnalyticsData(response.data.data);
-        console.log(`✅ Historical analytics loaded for ${device.type}:`, response.data);
-      } else {
+        setHistoricalRangeData(response.data);
         setAnalyticsData({});
-        console.log("❌ No historical analytics data");
+      } else {
+        setHistoricalRangeData({});
       }
     } catch (error) {
-      console.error("❌ Error fetching historical analytics:", error);
-      console.log("Error response:", error.response?.data);
+      console.error("Historical readings are temporarily unavailable:", error);
+      setHistoricalRangeData({});
       setAnalyticsData({});
-      toast.error(`Failed to fetch historical data for ${device.type}`);
+      toast.error("Readings are temporarily unavailable. Please try again shortly.");
     } finally {
       setSensorDataLoading(false);
     }
-  }, [cookies.token, device?.type, device?.serialNumber, selectedRange, fetchDailyDataViaHistoricalRange]);
+  }, [cookies.token, device?.type, device?.serialNumber, selectedRange]);
 
   // FIXED: Fetch historical range data with improved month support
   const fetchHistoricalRange = useCallback(async () => {
@@ -601,6 +506,8 @@ const DeviceDetailsPage = () => {
     console.log(`🔄 Fetching historical range for device: ${device.type}, serial: ${device.serialNumber}`);
     console.log(`📅 Date range: ${customStartDate} to ${customEndDate}`);
     setSensorDataLoading(true);
+    setHistoricalRangeData({});
+    setAnalyticsData({});
 
     try {
       // Calculate the difference in days to determine grouping
@@ -608,40 +515,44 @@ const DeviceDetailsPage = () => {
       const endDate = parseISO(format(customEndDate, 'yyyy-MM-dd'));
       const daysDiff = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
 
-      let groupBy = "day";
-      if (daysDiff <= 1) groupBy = "hour";
-      else if (daysDiff <= 7) groupBy = "day";
-      else if (daysDiff <= 31) groupBy = "day"; // Changed from "week" to "day" for better month display
-      else groupBy = "week";
+      const groupBy = daysDiff <= 1 ? "day" : daysDiff <= 7 ? "week" : "month";
 
       console.log(`📊 Using groupBy: ${groupBy} for ${daysDiff} days`);
 
-      const response = await axios.get(`${API_ORIGIN}/api/sensor/historical-range`, {
-        headers: { Authorization: `Bearer ${cookies.token}` },
-        params: {
-          deviceType: device.type, // CRITICAL: This ensures device-specific data
-          deviceNumber: device.serialNumber,
-          from: format(customStartDate, 'yyyy-MM-dd'),
-          to: format(customEndDate, 'yyyy-MM-dd'),
-          groupBy,
-        },
-      });
+      const from = format(customStartDate, 'yyyy-MM-dd');
+      const to = format(customEndDate, 'yyyy-MM-dd');
+      const requestKey = `${device.serialNumber}:${from}:${to}:${groupBy}`;
+      let request = analyticsRequestsRef.current.get(requestKey);
+      if (!request) {
+        request = axios.get(`${API_ORIGIN}/api/sensor/historical-range`, {
+          headers: { Authorization: `Bearer ${cookies.token}` },
+          params: {
+            deviceType: device.type,
+            deviceNumber: device.serialNumber,
+            from,
+            to,
+            groupBy,
+          },
+        }).finally(() => analyticsRequestsRef.current.delete(requestKey));
+        analyticsRequestsRef.current.set(requestKey, request);
+      }
+      const response = await request;
 
       console.log(`✅ Historical range response for ${device.type}:`, response.data);
 
       if (response.data.success && response.data.data) {
         // FIXED: Store the complete response data structure
-        setHistoricalRangeData(response.data);
+        setHistoricalRangeData({ ...response.data, groupBy });
         console.log(`✅ Historical range data loaded for ${device.type}:`, response.data);
       } else {
         setHistoricalRangeData({});
         console.log("❌ No historical range data");
       }
     } catch (error) {
-      console.error("❌ Error fetching historical range data:", error);
-      console.log("Error response:", error.response?.data);
+      if (![400, 404].includes(error.response?.status)) console.error("Historical range request failed:", error);
+
       setHistoricalRangeData({});
-      toast.error(`Failed to fetch range data for ${device.type}`);
+      if (![400, 404].includes(error.response?.status)) toast.error("Historical data is temporarily unavailable. Please try again shortly.");
     } finally {
       setSensorDataLoading(false);
     }
@@ -764,6 +675,16 @@ const DeviceDetailsPage = () => {
   const processHistoricalRangeForCharts = useCallback((rangeDataResponse, paramName) => {
     console.log(`📊 Processing historical range data for ${paramName}:`, rangeDataResponse);
 
+    if (Array.isArray(rangeDataResponse?.points)) {
+      return rangeDataResponse.points
+        .filter((point) => point.value !== null && point.value !== undefined && Number.isFinite(Number(point.value)))
+        .map((point) => ({
+          timestamp: point.timestamp,
+          value: Number(point.value),
+          displayTimestamp: format(new Date(point.timestamp), "MMM d, HH:mm"),
+        }));
+    }
+
     // Handle the external API array format
     if (rangeDataResponse && rangeDataResponse.data && typeof rangeDataResponse.data === 'object') {
       const externalParamName = getExternalApiParameterName(paramName);
@@ -855,7 +776,9 @@ const DeviceDetailsPage = () => {
       console.log(`📊 Selected range:`, selectedRange);
 
       // FIXED: Handle both array and object formats for historical range data
-      if (customStartDate && customEndDate && historicalRangeData && Object.keys(historicalRangeData).length > 0) {
+      if (historicalRangeData && Array.isArray(historicalRangeData.points)) {
+        return processHistoricalRangeForCharts(historicalRangeData, paramName);
+      } else if (customStartDate && customEndDate && historicalRangeData && Object.keys(historicalRangeData).length > 0) {
         console.log(`📊 Processing historical range data for ${paramName}`);
         return processHistoricalRangeForCharts(historicalRangeData, paramName);
       } else if (analyticsData) {
@@ -1313,7 +1236,7 @@ const DeviceDetailsPage = () => {
         console.log(`🔍 Checking external param name: ${externalParamName} for device type: ${device?.type}`);
 
         if (Array.isArray(analyticsData[externalParamName])) {
-          const validValues = analyticsData[externalParamName].filter(v => v !== 0 && v !== null && v !== undefined);
+          const validValues = analyticsData[externalParamName].filter(v => v !== null && v !== undefined);
           hasAnalyticsData = validValues.length > 0;
           console.log(`📊 External API data for ${paramName} (${externalParamName}) on ${device?.type}:`, analyticsData[externalParamName], 'Valid values:', validValues.length);
         }
@@ -1337,7 +1260,7 @@ const DeviceDetailsPage = () => {
         // Check external API format in historical range data
         const externalParamName = getExternalApiParameterName(paramName);
         if (Array.isArray(historicalRangeData.data[externalParamName])) {
-          const validValues = historicalRangeData.data[externalParamName].filter(v => v !== 0 && v !== null && v !== undefined);
+          const validValues = historicalRangeData.data[externalParamName].filter(v => v !== null && v !== undefined);
           hasRangeData = validValues.length > 0;
           console.log(`📊 Historical range external API data for ${paramName}:`, validValues.length, 'valid values');
         }
@@ -1370,7 +1293,7 @@ const DeviceDetailsPage = () => {
       console.log(`🎯 Getting best available value for ${paramName} (device type: ${device?.type})`);
 
       // Try realtime data first
-      if (realtimeSensorData && realtimeSensorData[paramName] !== undefined && realtimeSensorData[paramName] !== null) {
+      if (realtimeSensorData && new Date(realtimeSensorData.timestamp || 0) > new Date(currentSensorData.timestamp || 0) && realtimeSensorData[paramName] !== undefined && realtimeSensorData[paramName] !== null) {
         console.log(`🔴 Using realtime data: ${realtimeSensorData[paramName]}`);
         return realtimeSensorData[paramName];
       }
@@ -1387,7 +1310,7 @@ const DeviceDetailsPage = () => {
 
         // Check external API format (arrays)
         if (Array.isArray(analyticsData[externalParamName])) {
-          const validValues = analyticsData[externalParamName].filter(v => v !== 0 && v !== null && v !== undefined);
+          const validValues = analyticsData[externalParamName].filter(v => v !== null && v !== undefined);
           if (validValues.length > 0) {
             const latestValue = validValues[validValues.length - 1];
             console.log(`🟢 Using external API data (${externalParamName}) for ${device?.type}: ${latestValue}`);
@@ -1436,7 +1359,7 @@ const DeviceDetailsPage = () => {
   // Enhanced visualization rendering
   const renderVisualizationForParameter = useCallback(
     (paramName, value, isDarkMode, displayParamName) => {
-      const processedValue = getBestAvailableValue(paramName) || value;
+      const processedValue = getBestAvailableValue(paramName) ?? value;
       const isSignalParameter =
         DBM_NAMES.some((name) => paramName.toLowerCase().includes(name.toLowerCase())) ||
         RAW_RSSI_NAMES.some((name) => paramName.toLowerCase().includes(name.toLowerCase()));
@@ -1444,6 +1367,22 @@ const DeviceDetailsPage = () => {
       const hasData = hasDataForVisualization(paramName);
       const chartData = getChartDataForParameter(paramName);
       const hasChartData = chartData && chartData.length > 0;
+      const gaugeConfig = isGaugeParameter ? GAUGE_PARAMETERS_CONFIG[paramName] : null;
+      const currentGauge = gaugeConfig && hasData ? (
+        <div className="h-56 w-full flex justify-center items-center" aria-label={`Current ${displayParamName}`}>
+          <EnhancedGauge
+            value={processedValue}
+            min={gaugeConfig.min}
+            max={gaugeConfig.max}
+            unit={gaugeConfig.unit}
+            label={`Current ${displayParamName}`}
+            zones={gaugeConfig.zones}
+            isDarkMode={isDarkMode}
+            size="medium"
+            showAnimation={false}
+          />
+        </div>
+      ) : null;
 
       console.log(`🎨 Rendering visualization for ${paramName} on ${device?.type}:`, {
         hasData,
@@ -1454,27 +1393,7 @@ const DeviceDetailsPage = () => {
         isGaugeParameter,
       });
 
-      // GAUGES: For daily range with gauge parameters when no chart data or when we have single value
-      if (selectedRange === "daily" && isGaugeParameter && hasData && (!hasChartData || typeof processedValue === 'number')) {
-        const config = GAUGE_PARAMETERS_CONFIG[paramName];
-        return (
-          <div className="h-64 w-full flex justify-center items-center">
-            <EnhancedGauge
-              value={processedValue}
-              min={config.min}
-              max={config.max}
-              unit={config.unit}
-              label={displayParamName}
-              zones={config.zones}
-              isDarkMode={isDarkMode}
-              size="medium"
-              showAnimation={false} // Disabled to prevent Chart.js conflicts
-            />
-          </div>
-        );
-      }
-
-      // CHARTS: When we have chart data
+      // The gauge shows the latest reading; the chart shows the selected history range.
       if (hasChartData) {
         const chartType = selectedRange === "daily" ? "bar" : "line";
         const chartDataFormatted = getChartData(
@@ -1488,7 +1407,9 @@ const DeviceDetailsPage = () => {
         const ChartComponent = chartType === "line" ? Line : Bar;
 
         return (
-          <div className="h-64 w-full">
+          <div className="w-full">
+            {currentGauge}
+            <div className="h-64 w-full">
             <ChartComponent
               ref={(ref) => {
                 if (ref) {
@@ -1499,9 +1420,12 @@ const DeviceDetailsPage = () => {
               options={chartOptionsConfig}
               redraw={false}
             />
+            </div>
           </div>
         );
       }
+
+      if (currentGauge) return currentGauge;
 
       // FALLBACK: Simple value display
       if (hasData && typeof processedValue === "number") {
@@ -1592,6 +1516,9 @@ const DeviceDetailsPage = () => {
 
   useEffect(() => {
     if (realtimeSensorData && deviceId) {
+      const currentTime = new Date(currentSensorData.timestamp || 0).getTime();
+      const incomingTime = new Date(realtimeSensorData.timestamp || 0).getTime();
+      if (incomingTime <= currentTime) return;
       console.log(`📊 [DeviceDetails] Real-time sensor data received for ${device?.type}:`, realtimeSensorData);
 
       setCurrentSensorData((prevData) => {
@@ -1605,61 +1532,8 @@ const DeviceDetailsPage = () => {
         return newData;
       });
 
-      lastRealTimeUpdateRef.current = Date.now();
-
-      if (fetchHistoricalDataDebounceRef.current) {
-        clearTimeout(fetchHistoricalDataDebounceRef.current);
-      }
-
-      fetchHistoricalDataDebounceRef.current = setTimeout(() => {
-        console.log(`📊 [DeviceDetails] Refreshing analytics due to real-time update for ${device?.type}`);
-        if (customStartDate && customEndDate) {
-          fetchHistoricalRange();
-        } else {
-          fetchHistoricalAnalytics();
-        }
-      }, 1000);
     }
-  }, [realtimeSensorData, deviceId, device?.type, fetchHistoricalAnalytics, fetchHistoricalRange, customStartDate, customEndDate]);
-
-  useEffect(() => {
-    if (!deviceId || !subscribeToDevice) {
-      return;
-    }
-
-    console.log(`📡 [DeviceDetails] Subscribing to real-time updates for device: ${deviceId} (${device?.type})`);
-
-    const unsubscribe = subscribeToDevice(deviceId, (sensorData) => {
-      console.log(`📊 [DeviceDetails] Direct device subscription data received for ${device?.type}:`, sensorData);
-
-      setCurrentSensorData((prevData) => ({
-        ...prevData,
-        ...sensorData,
-        last_updated: sensorData.timestamp || new Date().toISOString(),
-      }));
-
-      if (fetchHistoricalDataDebounceRef.current) {
-        clearTimeout(fetchHistoricalDataDebounceRef.current);
-      }
-
-      fetchHistoricalDataDebounceRef.current = setTimeout(() => {
-        console.log(`📊 [DeviceDetails] Refreshing analytics due to subscription update for ${device?.type}`);
-        if (customStartDate && customEndDate) {
-          fetchHistoricalRange();
-        } else {
-          fetchHistoricalAnalytics();
-        }
-      }, 1000);
-    });
-
-    return () => {
-      console.log(`📡 [DeviceDetails] Unsubscribing from device: ${deviceId} (${device?.type})`);
-      unsubscribe();
-      if (fetchHistoricalDataDebounceRef.current) {
-        clearTimeout(fetchHistoricalDataDebounceRef.current);
-      }
-    };
-  }, [deviceId, subscribeToDevice, device?.type, fetchHistoricalAnalytics, fetchHistoricalRange, customStartDate, customEndDate]);
+  }, [realtimeSensorData, deviceId, currentSensorData.timestamp, device?.type]);
 
   // Effect hooks
   useEffect(() => {
@@ -1925,6 +1799,12 @@ const DeviceDetailsPage = () => {
         setSelectedRange={setSelectedRange}
       />
 
+      {historicalRangeData?.coverageComplete === false && (
+        <p className="text-center text-sm text-amber-700 dark:text-amber-300 mb-4" role="status">
+          Some older readings may not be included because the upstream source limits historical paging.
+        </p>
+      )}
+
       {/* Display current date range if custom dates are set - Mobile optimized */}
       {customStartDate && customEndDate && (
         <div className="text-center mb-4">
@@ -1966,7 +1846,7 @@ const DeviceDetailsPage = () => {
             const unit = getUnitForParameter(paramName);
             const bestValue = getBestAvailableValue(paramName);
 
-            const processedValue = bestValue || currentValue;
+            const processedValue = bestValue ?? currentValue;
             const chartData = getChartDataForParameter(paramName);
             const showDownloadButton = chartData && chartData.length > 0 && paramName !== "level";
 

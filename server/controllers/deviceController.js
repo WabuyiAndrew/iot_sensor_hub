@@ -1,9 +1,11 @@
 // // const mongoose = require("mongoose")
+const crypto = require("crypto")
 const { ErrorResponse } = require("../utils/errorResponse")
 const asyncHandler = require("../middleware/asyncHandler")
 const externalApiService = require("../services/externalApiService")
 const Device = require("../models/Device") // Import the Device model
 const SensorData = require("../models/SensorData") // Add SensorData model import
+const sensorDataService = require("../services/sensorDataService")
 
 // Helper function to normalize status values
 const normalizeStatus = (status) => {
@@ -42,6 +44,7 @@ const createDevice = asyncHandler(async (req, res, next) => {
       name,
       serialNumber,
       type,
+      dataSource = "external_api",
       status = "offline", // Default to offline
       isTankCompatible = false,
       assignedToUser,
@@ -60,6 +63,7 @@ const createDevice = asyncHandler(async (req, res, next) => {
     if (!serialNumber || !name || !type) {
       return next(new ErrorResponse("Required fields: serialNumber, name, and type are missing.", 400))
     }
+    if (!["external_api", "native"].includes(dataSource)) return next(new ErrorResponse("Invalid data source", 400))
 
     // Normalize the status value
     const normalizedStatus = normalizeStatus(status)
@@ -72,10 +76,14 @@ const createDevice = asyncHandler(async (req, res, next) => {
     }
 
     // Create a new device document with all fields
+    const ingestKey = dataSource === "native" ? crypto.randomBytes(32).toString("hex") : null
+    const ingestKeyHash = ingestKey ? crypto.createHash("sha256").update(ingestKey).digest("hex") : undefined
     const newDevice = new Device({
       name,
       serialNumber,
       type,
+      dataSource,
+      ingestKeyHash,
       status: normalizedStatus, // Use normalized status
       isTankCompatible,
       assignedToUser,
@@ -88,16 +96,19 @@ const createDevice = asyncHandler(async (req, res, next) => {
       metadata,
       installationDate,
       isActive,
-      lastSeen: new Date(),
+      lastSeen: null,
       createdAt: new Date(),
     })
 
     // Save the new device to the database
     const device = await newDevice.save()
+    const deviceResponse = device.toObject()
+    delete deviceResponse.ingestKeyHash
 
     res.status(201).json({
       success: true,
-      data: device,
+      data: deviceResponse,
+      ...(ingestKey ? { ingestKey } : {}),
       message: `Device with serial number ${serialNumber} created successfully.`,
     })
   } catch (error) {
@@ -111,6 +122,16 @@ const createDevice = asyncHandler(async (req, res, next) => {
     
     return next(new ErrorResponse(`Failed to create device: ${error.message}`, 500))
   }
+})
+
+const rotateDeviceIngestKey = asyncHandler(async (req, res, next) => {
+  const device = await Device.findById(req.params.id)
+  if (!device) return next(new ErrorResponse("Device not found", 404))
+  if (device.dataSource !== "native") return next(new ErrorResponse("Direct ingestion is not enabled for this device", 400))
+  const ingestKey = crypto.randomBytes(32).toString("hex")
+  device.ingestKeyHash = crypto.createHash("sha256").update(ingestKey).digest("hex")
+  await device.save()
+  res.status(200).json({ success: true, ingestKey, message: "Device ingestion key rotated. Update the device configuration now." })
 })
 
 // @desc    Get all devices
@@ -163,7 +184,9 @@ const getAllDevices = asyncHandler(async (req, res) => {
 // @route   GET /api/devices/:id
 // @access  Private
 const getDeviceById = asyncHandler(async (req, res) => {
-  const device = await Device.findById(req.params.id).populate("assignedToUser", "name email")
+  const device = await Device.findById(req.params.id)
+    .populate("assignedToUser", "name email")
+    .populate("tankType")
 
   if (!device) {
     return res.status(404).json({
@@ -195,6 +218,8 @@ const updateDevice = asyncHandler(async (req, res, next) => {
   try {
     const { id } = req.params
     const updateData = req.body
+    delete updateData.ingestKeyHash
+    delete updateData.dataSource
 
     // Basic validation
     if (!id) {
@@ -408,34 +433,22 @@ const getLatestSensorDataForDevice = asyncHandler(async (req, res, next) => {
       return next(new ErrorResponse("You are not assigned to this device", 403));
     }
 
-    // Get the latest sensor reading from local database
-    const latestReading = await SensorData.findOne({ 
-      deviceId: device._id 
-    })
-    .sort({ timestamp: -1 })
-    .lean();
+    const latestReading = await sensorDataService.getLatestForDevice(device);
 
     if (!latestReading) {
       return res.status(200).json({
         success: true,
-        data: {},
+        data: { deviceNumber: device.serialNumber, deviceType: device.type, timestamp: null, values: {} },
         message: `No sensor data found for device ${serialNumber}`,
-        source: "local_database"
+        source: "external_api"
       });
     }
 
-    // Remove MongoDB-specific fields and format the response
-    const { _id, deviceId, __v, ...sensorData } = latestReading;
-    
     res.status(200).json({
       success: true,
-      data: {
-        ...sensorData,
-        deviceType: device.type,
-        serialNumber: device.serialNumber
-      },
-      source: "local_database",
-      timestamp: sensorData.timestamp
+      data: { ...latestReading, serialNumber: device.serialNumber },
+      source: latestReading.source,
+      timestamp: latestReading.timestamp
     });
 
   } catch (error) {
@@ -467,24 +480,33 @@ const triggerVolumeProcessingForDevice = asyncHandler(async (req, res) => {
 })
 
 const getMyDevicesSensorData = asyncHandler(async (req, res) => {
-  res.status(501).json({
-    success: false,
-    message: "Sensor readings aren’t available here yet. Please try again later.",
-  })
+  const devices = await Device.find({ assignedToUser: req.user._id }).lean()
+  const readings = await sensorDataService.getLatestForDevices(devices)
+  res.status(200).json({ success: true, count: devices.length, source: "local_database", devices: devices.map((device, index) => ({ ...device, deviceNumber: device.serialNumber, deviceType: readings[index]?.deviceType || device.type, latestReading: readings[index], lastSeen: readings[index]?.timestamp || device.lastSeen || null })) })
 })
 
 const getDeviceHistory = asyncHandler(async (req, res) => {
-  res.status(501).json({
-    success: false,
-    message: "Device history isn’t available yet. Please try again later.",
-  })
+  const identifier = req.params.deviceId
+  const device = /^[a-f\d]{24}$/i.test(identifier) ? await Device.findById(identifier).lean() : await Device.findOne({ serialNumber: identifier }).lean()
+  if (!device) return res.status(404).json({ success: false, message: "Device not found" })
+  if (req.user.role !== "admin" && String(device.assignedToUser) !== String(req.user._id)) return res.status(403).json({ success: false, message: "You are not assigned to this device" })
+  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 500, 1), 5000)
+  const filter = { deviceId: device._id }
+  if (req.query.from || req.query.to) {
+    const from = req.query.from ? new Date(req.query.from) : new Date(0)
+    const to = req.query.to ? new Date(req.query.to) : new Date()
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) return res.status(400).json({ success: false, message: "Invalid date range" })
+    filter.timestamp = { $gte: from, $lte: to }
+  }
+  const rows = await SensorData.find(filter).sort({ timestamp: -1 }).limit(limit).lean()
+  const data = rows.map((row) => sensorDataService.normalizeStoredReading(row, device))
+  res.status(200).json({ success: true, deviceNumber: device.serialNumber, deviceType: data[0]?.deviceType || device.type, count: data.length, data, source: "local_database" })
 })
 
 const getAllDevicesSensorData = asyncHandler(async (req, res) => {
-  res.status(501).json({
-    success: false,
-    message: "Sensor readings aren’t available here yet. Please try again later.",
-  })
+  const devices = await Device.find().lean()
+  const readings = await sensorDataService.getLatestForDevices(devices)
+  res.status(200).json({ success: true, count: devices.length, source: "local_database", devices: devices.map((device, index) => ({ ...device, deviceNumber: device.serialNumber, deviceType: readings[index]?.deviceType || device.type, latestReading: readings[index], lastSeen: readings[index]?.timestamp || device.lastSeen || null })) })
 })
 
 const getDeviceStatus = asyncHandler(async (req, res) => {
@@ -727,6 +749,7 @@ const getDeviceAnalytics = asyncHandler(async (req, res) => {
 
 module.exports = {
   createDevice,
+  rotateDeviceIngestKey,
   getAllDevices,
   getDeviceById,
   updateDevice,

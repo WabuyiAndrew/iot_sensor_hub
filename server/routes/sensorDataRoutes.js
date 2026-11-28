@@ -14,18 +14,12 @@ exports.getRawSensorDataPaginated = asyncHandler(async (req, res, next) => {
   const page = Number.parseInt(req.query.page) || 0
   const size = Number.parseInt(req.query.size) || 10
   const deviceSerialNumber = req.query.deviceNumber
-  const sensorTypeFilter = req.query.deviceType
-  const startDate = req.query.startDate
-  const endDate = req.query.endDate
+  const deviceType = req.query.deviceType
 
   try {
     const externalData = await externalApiService.getSensorData({
       page,
       size,
-      deviceId: deviceSerialNumber,
-      sensorType: sensorTypeFilter,
-      startDate,
-      endDate,
     })
 
     if (!externalData.data?.content?.length) {
@@ -45,7 +39,11 @@ exports.getRawSensorDataPaginated = asyncHandler(async (req, res, next) => {
     }
 
     // Transform external API data
-    const content = externalData.data.content.map((record) => ({
+    const content = externalData.data.content.filter((record) => {
+      if (deviceSerialNumber && record.deviceNumber !== deviceSerialNumber) return false
+      if (deviceType && record.deviceType !== deviceType) return false
+      return true
+    }).map((record) => ({
       id: record.id || record._id,
       dateCreated: record.timestamp || record.dateCreated,
       deviceNumber: record.deviceNumber || record.deviceId,
@@ -95,11 +93,11 @@ exports.getRawSensorDataPaginated = asyncHandler(async (req, res, next) => {
 
 /**
  * @desc Get sensor data by device ID and parameter from external API
- * @route GET /api/sensor/:deviceId/:parameter
+ * @route GET /api/sensor/device/:deviceNumber/:parameter
  * @access Private/Admin or authorized User
  */
-exports.getSensorDataByDeviceIdAndParameter = asyncHandler(async (req, res, next) => {
-  const { deviceId, parameter } = req.params
+exports.getSensorDataByDeviceNumberAndParameter = asyncHandler(async (req, res, next) => {
+  const { deviceNumber, parameter } = req.params
   const { hours = 24, limit = 100, startDate, endDate } = req.query
 
   const allowedParameters = [
@@ -127,7 +125,7 @@ exports.getSensorDataByDeviceIdAndParameter = asyncHandler(async (req, res, next
 
   try {
     const externalData = await externalApiService.getSensorData({
-      deviceId,
+      deviceNumber,
       startDate: queryStartDate,
       endDate: queryEndDate,
       page: 0,
@@ -146,7 +144,7 @@ exports.getSensorDataByDeviceIdAndParameter = asyncHandler(async (req, res, next
       count: data.length,
       data,
       source: "external_api",
-      query: { deviceId, parameter, hours: Number.parseInt(hours), limit: Number.parseInt(limit), startDate: queryStartDate, endDate: queryEndDate },
+      query: { deviceNumber, parameter, hours: Number.parseInt(hours), limit: Number.parseInt(limit), startDate: queryStartDate, endDate: queryEndDate },
       timestamp: externalData.timestamp,
     })
   } catch (error) {

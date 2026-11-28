@@ -250,6 +250,14 @@ export const useRealtimeData = (dataType, options = {}) => {
         return
       }
 
+      // Device sensor data arrives through subscribeToDevice above. The generic
+      // get_data WebSocket endpoint does not support "sensor_data" and retries
+      // only produce unnecessary errors and timeouts.
+      if (deviceId && dataType === "sensor_data") {
+        setLoading(false)
+        return
+      }
+
       // Request fresh data
       const timer = setTimeout(() => {
         requestData()

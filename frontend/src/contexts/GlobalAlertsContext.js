@@ -50,7 +50,7 @@ export const GlobalAlertsProvider = ({ children }) => {
   const userId = user?._id || user?.id || user?.emailid
 
   // Configuration
-  const DEVICE_FETCH_INTERVAL = 10000 //1 and half minutes - fetch device list
+  const DEVICE_FETCH_INTERVAL = 90000 // Refresh device list and statistics every 90 seconds
   const ALERT_PROCESSING_INTERVAL = 60000 // 60 seconds - process alerts
   const ANALYTICS_CACHE_TTL = 75000 // 75 seconds - cache TTL for analytics
 

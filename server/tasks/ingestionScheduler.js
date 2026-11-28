@@ -3,7 +3,7 @@ const winston = require("winston")
 const SensorData = require("../models/SensorData")
 const Analytics = require("../models/Analytics")
 const Device = require("../models/Device")
-const fetch = require("node-fetch")
+const sensorDataService = require("../services/sensorDataService")
 
 // Try to import external API service with fallback
 let externalApiService = null
@@ -46,23 +46,6 @@ let isDeviceStatusSyncRunning = false // New flag to prevent concurrent device s
  * @param {string|number} value - The value to parse (e.g., "22.0 °C", "99.9 %RH", 22.5)
  * @returns {number|null} - The parsed numeric value or null if invalid
  */
-function parseNumericValue(value) {
-  if (typeof value === "number") {
-    return value
-  }
-
-  if (typeof value === "string") {
-    // Extract numeric part from strings like "22.0 °C", "99.9 %RH", "48.0 ug/m³"
-    const numericMatch = value.match(/^(-?\d+\.?\d*)/)
-    if (numericMatch) {
-      const parsed = Number.parseFloat(numericMatch[1])
-      return isNaN(parsed) ? null : parsed
-    }
-  }
-
-  return null
-}
-
 /**
  * Maps the raw data from the external API to match the local SensorData schema.
  * @param {Object} rawDataPoint - A single data point from the external API.
@@ -71,51 +54,8 @@ function parseNumericValue(value) {
  * @returns {Object} The mapped data point ready to be saved.
  */
 function mapExternalDataToLocalSchema(rawDataPoint, deviceId, deviceSerialNumber) {
-  const parsedData = {}
-
-  // Parse all data fields that might contain units
-  if (rawDataPoint.data) {
-    Object.keys(rawDataPoint.data).forEach((key) => {
-      const value = rawDataPoint.data[key]
-
-      // Fields that should be numbers in the schema
-      const numericFields = [
-        "temperature",
-        "humidity",
-        "atmosphericPressure",
-        "pm25",
-        "pm10",
-        "windSpeed",
-        "windDir",
-        "rainfall",
-        "totalSolarRadiation",
-        "level",
-        "signalStrength",
-        "errorCode",
-        "versionNumber",
-        
-      ]
-
-      if (numericFields.includes(key)) {
-        const parsed = parseNumericValue(value)
-        parsedData[key] = parsed !== null ? parsed : value // Keep original if parsing fails
-      } else {
-        parsedData[key] = value // Keep non-numeric fields as-is
-      }
-    })
-  }
-
-  const mappedData = {
-    deviceId: deviceId, // MongoDB ObjectId reference to Device
-    sensorId: deviceSerialNumber, // Use local device serial number for consistency
-    timestamp: new Date(rawDataPoint.dateCreated || rawDataPoint.timestamp || new Date()),
-    ...parsedData, // Spread parsed sensor readings
-    createdAt: new Date(), // Always use current time for createdAt
-  }
-
-  return mappedData
+  return sensorDataService.normalizeExternalRecord(rawDataPoint, deviceId, deviceSerialNumber)
 }
-
 /**
  * Sync device status from external API and update local database
  * This function fetches the current status of all devices from the external API
@@ -140,7 +80,7 @@ const syncDeviceStatusFromExternalAPI = async () => {
     const startTime = Date.now()
 
     // Step 1: Get all devices from local database
-    const localDevices = await Device.find({})
+    const localDevices = await Device.find({ dataSource: { $ne: "native" } })
       .select("_id serialNumber name type status lastSeen")
       .lean()
       .maxTimeMS(10000)
@@ -158,6 +98,11 @@ const syncDeviceStatusFromExternalAPI = async () => {
 
     console.log(`📡 [Scheduler] Requesting status for devices: ${devicesParam}`)
 
+    if (!externalApiService) {
+      console.warn("⚠️ [Scheduler] External API service is unavailable; device status sync was skipped.")
+      return
+    }
+
     // Step 3: Call external API to get device status
     let deviceStatusData = []
     const maxRetries = 3
@@ -165,73 +110,20 @@ const syncDeviceStatusFromExternalAPI = async () => {
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const controller = new AbortController()
-        const timeoutId = setTimeout(() => controller.abort(), 15000) // 15 second timeout
-
         console.log(`🔗 [Scheduler] Attempt ${attempt}/${maxRetries}: Calling external API...`)
-
-        const apiUrl = `http://188.166.125.28/nkusu-iot/api/nkusu-iot/status?devices=${devicesParam}`
-        console.log(`🔗 [Scheduler] API URL: ${apiUrl}`)
-
-        const response = await fetch(apiUrl, {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-            "User-Agent": "IoT-Scheduler/1.0",
-          },
-          signal: controller.signal,
-          redirect: "manual", // Prevent automatic redirects from HTTP to HTTPS
-          // No agent needed for HTTP requests
-        })
-
-        clearTimeout(timeoutId) // Clear timeout if request completes
-
-        console.log(`📊 [Scheduler] API Response: ${response.status} ${response.ok ? "✅" : "❌"}`)
-
-        if (response.status >= 300 && response.status < 400) {
-          const location = response.headers.get("location")
-          console.log(`🔄 [Scheduler] Redirect detected to: ${location}`)
-
-          // Server is forcing HTTPS redirects, but we want to stay on HTTP
-          console.log(`⚠️ [Scheduler] Server is forcing HTTPS redirect, but HTTP-only mode is enabled`)
-          console.log(`💡 [Scheduler] Consider setting SKIP_DEVICE_STATUS_SYNC=true to disable status sync`)
-          throw new Error(`HTTP-only mode enabled but server requires HTTPS. Redirect to: ${location}`)
-        }
-
-        if (!response.ok) {
-          const errorText = await response.text().catch(() => "Unable to read error response")
-          throw new Error(`HTTP ${response.status}: ${response.statusText}. Response: ${errorText.substring(0, 200)}`)
-        }
-
-        const responseText = await response.text()
-        console.log(`📄 [Scheduler] Response body length: ${responseText.length} characters`)
-
-        let data
-        try {
-          data = JSON.parse(responseText)
-        } catch (parseError) {
-          console.error(`❌ [Scheduler] JSON Parse Error: ${parseError.message}`)
-          console.error(`📄 [Scheduler] Response preview: ${responseText.substring(0, 500)}...`)
-          throw new Error(
-            `Invalid JSON response: ${parseError.message}. Response: ${responseText.substring(0, 200)}...`,
-          )
-        }
-
-        deviceStatusData = Array.isArray(data) ? data : data.data || data || []
+        const result = await externalApiService.getDeviceStatus(deviceSerialNumbers)
+        const data = result?.data
+        deviceStatusData = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : []
         console.log(`✅ [Scheduler] Successfully parsed ${deviceStatusData.length} device status records`)
         fetchSuccess = true
         break
       } catch (error) {
-        const errorMessage = error.name === "AbortError" ? "Request timeout (15s)" : error.message
+        const errorMessage = error.message || "External API request failed"
 
         console.error(`❌ [Scheduler] Fetch error details:`)
         console.error(`   - Error type: ${error.name}`)
         console.error(`   - Error message: ${errorMessage}`)
         console.error(`   - Attempt: ${attempt}/${maxRetries}`)
-
-        if (error.cause) {
-          console.error(`   - Underlying cause: ${error.cause}`)
-        }
 
         if (attempt < maxRetries) {
           const delay = 1000 * Math.pow(2, attempt - 1)
@@ -241,26 +133,6 @@ const syncDeviceStatusFromExternalAPI = async () => {
           await new Promise((res) => setTimeout(res, delay))
         } else {
           console.error(`❌ [Scheduler] Failed to fetch device status after ${maxRetries} attempts: ${errorMessage}`)
-          console.log(`💡 [Scheduler] Tip: If the server only supports HTTPS, set SKIP_DEVICE_STATUS_SYNC=true to disable this feature`)
-
-          try {
-            console.log(`🔍 [Scheduler] Testing basic connectivity to API host...`)
-            const testController = new AbortController()
-            const testTimeoutId = setTimeout(() => testController.abort(), 5000)
-
-            const testResponse = await fetch("http://188.166.125.28/", {
-              method: "HEAD",
-              signal: testController.signal,
-              redirect: "manual", // Prevent redirects in connectivity test
-            })
-
-            clearTimeout(testTimeoutId)
-            console.log(
-              `🌐 [Scheduler] Host connectivity test: ${testResponse.status} (${testResponse.ok ? "OK" : "Failed"})`,
-            )
-          } catch (testError) {
-            console.error(`🌐 [Scheduler] Host connectivity test failed: ${testError.message}`)
-          }
         }
       }
     }
@@ -268,7 +140,6 @@ const syncDeviceStatusFromExternalAPI = async () => {
     if (!fetchSuccess) {
       console.log("⚠️ [Scheduler] Could not fetch device status from external API")
       console.log("💡 [Scheduler] Device status sync will be skipped. Individual device data fetching will continue.")
-      console.log("💡 [Scheduler] To disable status sync entirely, set environment variable: SKIP_DEVICE_STATUS_SYNC=true")
 
       // Don't mark all devices as unknown, just update the lastStatusCheck
       await Device.updateMany({}, { lastStatusCheck: new Date() })
@@ -369,6 +240,18 @@ const syncDeviceStatusFromExternalAPI = async () => {
   }
 }
 
+const syncNativeDeviceLiveness = async () => {
+  const timeoutSeconds = Math.max(60, Number.parseInt(process.env.NATIVE_DEVICE_OFFLINE_AFTER_SECONDS, 10) || 300)
+  const staleBefore = new Date(Date.now() - timeoutSeconds * 1000)
+  const result = await Device.updateMany(
+    { dataSource: "native", status: "online", $or: [{ lastSeen: null }, { lastSeen: { $lt: staleBefore } }] },
+    { $set: { status: "offline" } },
+  )
+  if (result.modifiedCount > 0) {
+    logger.info("Native devices marked offline after missed readings", { count: result.modifiedCount, timeoutSeconds })
+  }
+}
+
 const fetchAndDistributeRawData = async () => {
   if (!externalApiService) {
     console.warn("⚠️ [Scheduler] External API service not available, skipping data fetch".yellow)
@@ -385,7 +268,7 @@ const fetchAndDistributeRawData = async () => {
     console.log("🔄 [Scheduler] Starting bulk data fetch and distribution...")
     const startTime = Date.now()
 
-    const localDevices = await Device.find({}).select("_id serialNumber name type status").lean().maxTimeMS(10000)
+    const localDevices = await Device.find({ dataSource: { $ne: "native" } }).select("_id serialNumber name type status dataSource").lean().maxTimeMS(10000)
 
     if (localDevices.length === 0) {
       console.log("⚠️ [Scheduler] No devices found in local database")
@@ -405,117 +288,133 @@ const fetchAndDistributeRawData = async () => {
     let devicesWithNewData = 0
     let processingErrors = 0
     const maxRetries = 3
+    const pageSize = 500
+    const deviceStates = await Promise.all(localDevices.map(async (device) => {
+      const latestRecord = await SensorData.findOne({ sensorId: device.serialNumber }).sort({ timestamp: -1 }).lean()
+      return {
+        device,
+        lastTimestamp: latestRecord?.timestamp || null,
+        normalizedSerial: String(device.serialNumber).trim().toUpperCase(),
+        records: [],
+        scanComplete: false,
+      }
+    }))
 
-    for (const device of localDevices) {
-      devicesProcessed++
+    deviceStates.forEach(({ device, lastTimestamp }) => {
+      console.log(`🔄 [Scheduler] Preparing ${device.name} (${device.serialNumber}); local watermark: ${lastTimestamp?.toISOString() || "None"}`)
+    })
 
-      const latestRecord = await SensorData.findOne({ sensorId: device.serialNumber }).sort({
-        timestamp: -1,
-      })
-      const lastTimestamp = latestRecord ? latestRecord.timestamp : null
+    let page = 0
+    let totalPages = Infinity
+    let pagesFetched = 0
 
-      console.log(`🔄 [Scheduler] Processing data for device: ${device.name} (${device.serialNumber})`)
-      console.log(`\t- Last recorded timestamp: ${lastTimestamp ? lastTimestamp.toISOString() : "None"}`)
-
-      let rawRecords = []
-      let fetchSuccess = false
+    while (page < totalPages && deviceStates.some((state) => !state.scanComplete)) {
+      let pageData = null
 
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          const externalApiResponse = await externalApiService.getSensorData({
-            deviceId: device.serialNumber,
-            size: 500,
-            page: 0,
-          })
-          rawRecords = externalApiResponse.data.content || []
-          fetchSuccess = true
+          pageData = await externalApiService.getSensorData({ page, size: pageSize })
           break
-        } catch (err) {
-          if (attempt < maxRetries) {
-            const delay = 1000 * Math.pow(2, attempt - 1)
-            console.warn(
-              `⚠️ [Scheduler] Fetch failed for ${device.serialNumber} (Attempt ${attempt}/${maxRetries}): ${err.message}. Retrying in ${delay}ms...`,
-            )
-            await new Promise((res) => setTimeout(res, delay))
-          } else {
-            console.error(
-              `❌ [Scheduler] Failed to fetch data for device ${device.serialNumber} after ${maxRetries} attempts: ${err.message}`,
-            )
+        } catch (error) {
+          if (attempt === maxRetries) {
             processingErrors++
+            console.error(`❌ [Scheduler] Failed to fetch raw data page ${page} after ${maxRetries} attempts: ${error.message}`)
+          } else {
+            const delay = 1000 * Math.pow(2, attempt - 1)
+            console.warn(`⚠️ [Scheduler] Raw data page ${page} failed (attempt ${attempt}/${maxRetries}); retrying in ${delay}ms.`)
+            await new Promise((resolve) => setTimeout(resolve, delay))
           }
         }
       }
 
-      if (!fetchSuccess) {
-        console.log(`⚠️ [Scheduler] Data fetch failed for device ${device.serialNumber}. Status unchanged.`)
-        await Device.findByIdAndUpdate(device._id, { lastSeen: new Date() })
-        continue
+      if (!pageData) break
+
+      const pageRecords = Array.isArray(pageData.data?.content) ? pageData.data.content : []
+      totalPages = Number(pageData.data?.totalPages ?? pageData.pagination?.totalPages ?? totalPages)
+      pagesFetched++
+
+      if (pageRecords.length === 0) break
+
+      for (const state of deviceStates) {
+        if (state.scanComplete) continue
+
+        const matchingRecords = pageRecords.filter((record) =>
+          String(record.deviceNumber || "").trim().toUpperCase() === state.normalizedSerial,
+        )
+        state.records.push(...matchingRecords)
+
+        if (!state.lastTimestamp) {
+          state.scanComplete = matchingRecords.length > 0
+        } else if (matchingRecords.some((record) => {
+          const timestamp = new Date(record.dateCreated || record.timestamp)
+          return !isNaN(timestamp.getTime()) && timestamp <= state.lastTimestamp
+        })) {
+          state.scanComplete = true
+        }
       }
 
-      console.log(`✅ [Scheduler] Fetch for device ${device.serialNumber} succeeded. Updating lastSeen.`)
-      await Device.findByIdAndUpdate(device._id, { lastSeen: new Date() })
+      if (!Number.isFinite(totalPages) && pageRecords.length < pageSize) break
+      page++
+    }
 
-      if (rawRecords.length > 0) {
-        const newestExternalTimestamp = new Date(rawRecords[0].timestamp || rawRecords[0].dateCreated)
-        console.log(`\t- Newest record from external API: ${newestExternalTimestamp.toISOString()}`)
+    console.log(`📄 [Scheduler] Scanned ${pagesFetched} external API page(s) at ${pageSize} records per page.`)
+
+    for (const state of deviceStates) {
+      const { device, lastTimestamp, records: deviceRecords } = state
+      devicesProcessed++
+
+      const newestDeviceRecord = deviceRecords.reduce((newest, record) => {
+        const timestamp = new Date(record.dateCreated || record.timestamp)
+        if (isNaN(timestamp.getTime())) return newest
+        return !newest || timestamp > newest.timestamp ? { timestamp, record } : newest
+      }, null)
+
+      console.log(`📄 [Scheduler] ${device.serialNumber}: matched ${deviceRecords.length} upstream record(s).`)
+      if (newestDeviceRecord) {
+        console.log(`   - Newest upstream record: ${newestDeviceRecord.timestamp.toISOString()}`)
+        const upstreamType = String(newestDeviceRecord.record.deviceType || "").trim()
+        const supportedDeviceTypes = Device.schema.path("type").enumValues
+        const deviceUpdate = { lastSeen: newestDeviceRecord.timestamp }
+        if (upstreamType !== "unknown" && supportedDeviceTypes.includes(upstreamType)) {
+          deviceUpdate.type = upstreamType
+          device.type = upstreamType
+        }
+        await Device.findByIdAndUpdate(device._id, deviceUpdate)
       }
 
-      console.log(
-        `📄 [Scheduler] Fetched ${rawRecords.length} potential new records from external API for device: ${device.serialNumber}`,
-      )
-
-      const newerRecords = rawRecords.filter((record) => {
-        const recordTimestamp = new Date(record.timestamp || record.dateCreated)
-        if (isNaN(recordTimestamp.getTime())) {
+      const newerRecords = deviceRecords.filter((record) => {
+        const timestamp = new Date(record.dateCreated || record.timestamp)
+        if (isNaN(timestamp.getTime())) {
           totalInvalidTimestamps++
-          console.warn(
-            `⚠️ [Scheduler] Skipping record for ${device.serialNumber} due to invalid timestamp: ${record.timestamp || record.dateCreated}`,
-          )
+          console.warn(`⚠️ [Scheduler] Skipping ${device.serialNumber} record with invalid timestamp.`)
           return false
         }
-
-        if (record.deviceNumber !== device.serialNumber) {
-          return false
-        }
-
-        if (!lastTimestamp) {
-          return true
-        }
-
-        return recordTimestamp.getTime() > lastTimestamp.getTime()
+        return !lastTimestamp || timestamp > lastTimestamp
       })
 
-      const recordsToInsert = []
-      if (newerRecords.length > 0) {
-        const existingTimestamps = await SensorData.find(
-          {
+      const existingTimestamps = newerRecords.length
+        ? await SensorData.find({
             sensorId: device.serialNumber,
-            timestamp: { $in: newerRecords.map((r) => new Date(r.timestamp || r.dateCreated)) },
-          },
-          { timestamp: 1 },
-        )
-        const existingTimestampsSet = new Set(existingTimestamps.map((r) => r.timestamp.toISOString()))
-
-        for (const record of newerRecords) {
-          const recordDate = new Date(record.timestamp || record.dateCreated)
-
-          if (!existingTimestampsSet.has(recordDate.toISOString())) {
-            recordsToInsert.push(mapExternalDataToLocalSchema(record, device._id, device.serialNumber))
-          } else {
-            totalDuplicates++
-          }
+            timestamp: { $in: newerRecords.map((record) => new Date(record.dateCreated || record.timestamp)) },
+          }, { timestamp: 1 })
+        : []
+      const existingTimestampsSet = new Set(existingTimestamps.map((record) => record.timestamp.toISOString()))
+      const recordsToInsert = newerRecords.filter((record) => {
+        const timestamp = new Date(record.dateCreated || record.timestamp).toISOString()
+        if (existingTimestampsSet.has(timestamp)) {
+          totalDuplicates++
+          return false
         }
-      }
+        return true
+      }).map((record) => mapExternalDataToLocalSchema(record, device._id, device.serialNumber))
 
       if (recordsToInsert.length > 0) {
         await SensorData.insertMany(recordsToInsert)
         totalInserted += recordsToInsert.length
         devicesWithNewData++
-        console.log(
-          `✅ [Scheduler] Ingestion for ${device.serialNumber}: Inserted ${recordsToInsert.length} new records.`,
-        )
+        console.log(`✅ [Scheduler] Ingestion for ${device.serialNumber}: inserted ${recordsToInsert.length} new record(s).`)
       } else {
-        console.log(`⚠️ [Scheduler] Ingestion for ${device.serialNumber}: No new records to insert.`)
+        console.log(`ℹ️ [Scheduler] Ingestion for ${device.serialNumber}: no new records beyond the local watermark.`)
       }
     }
 
@@ -900,6 +799,18 @@ const startDeviceStatusSyncJob = () => {
   return deviceStatusJob
 }
 
+const startNativeLivenessJob = () => cron.schedule(
+  "* * * * *",
+  async () => {
+    try {
+      await syncNativeDeviceLiveness()
+    } catch (error) {
+      logger.error("Native device liveness check failed", { error: error.message })
+    }
+  },
+  { scheduled: false, name: "native-device-liveness", timezone: process.env.TZ || "UTC" },
+)
+
 const startIngestionScheduler = () => {
   if (isSchedulerRunning) {
     console.log("⚠️ [Scheduler] Ingestion scheduler is already running".yellow)
@@ -948,6 +859,7 @@ const startIngestionScheduler = () => {
     const bulkIngestionJob = startIngestionJob()
 
     const deviceStatusJob = startDeviceStatusSyncJob()
+    const nativeLivenessJob = startNativeLivenessJob()
 
     dataProcessingJob.start()
     cleanupJob.start()
@@ -960,6 +872,7 @@ const startIngestionScheduler = () => {
     if (deviceStatusJob) {
       deviceStatusJob.start()
     }
+    nativeLivenessJob.start()
 
     scheduledJobs.set("data-processing", dataProcessingJob)
     scheduledJobs.set("data-cleanup", cleanupJob)
@@ -972,6 +885,7 @@ const startIngestionScheduler = () => {
     if (deviceStatusJob) {
       scheduledJobs.set("device-status-sync", deviceStatusJob)
     }
+    scheduledJobs.set("native-device-liveness", nativeLivenessJob)
 
     isSchedulerRunning = true
 
@@ -983,7 +897,7 @@ const startIngestionScheduler = () => {
     if (deviceStatusJob) {
       console.log("   • Device status sync: Every 2 minutes".gray)
     } else {
-      console.log("   • Device status sync: DISABLED (HTTP-only mode)".yellow)
+      console.log("   • Device status sync: DISABLED (SKIP_DEVICE_STATUS_SYNC=true)".yellow)
     }
     if (bulkIngestionJob) {
       console.log("   • Bulk data ingestion: Every 3 minutes".gray)

@@ -5,8 +5,7 @@ const https = require("https")
 
 class ExternalApiService {
   constructor() {
-    // Change baseURL to use HTTPS
-    this.baseURL = "https://188.166.125.28/nkusu-iot/api/nkusu-iot"
+    this.baseURL = "http://188.166.125.28/nkusu-iot/api/nkusu-iot"
     this.timeout = 30000 // 30 seconds timeout
 
     // Create a new HTTPS agent to bypass SSL certificate validation
@@ -28,7 +27,9 @@ class ExternalApiService {
     // Add request interceptor for logging
     this.apiClient.interceptors.request.use(
       (config) => {
-        console.log(`[External API] ${config.method?.toUpperCase()} ${config.url}`)
+        const query = config.params ? new URLSearchParams(config.params).toString() : ""
+        const requestUrl = `${config.url}${query ? `?${query}` : ""}`
+        console.log(`[External API] ${config.method?.toUpperCase()} ${requestUrl}`)
         return config
       },
       (error) => {
@@ -44,7 +45,15 @@ class ExternalApiService {
         return response
       },
       (error) => {
-        console.error("[External API] Response error:", error.message)
+        const rejectionDetails = error.response
+          ? {
+              status: error.response.status,
+              url: error.config?.url,
+              params: error.config?.params,
+              response: error.response.data,
+            }
+          : { message: error.message }
+        console.warn("[External API] Request rejected:", JSON.stringify(rejectionDetails).slice(0, 1200))
         return Promise.reject(this.handleApiError(error))
       },
     )
@@ -94,7 +103,7 @@ class ExternalApiService {
   // Fetch analytics data from external API
   async getAnalyticsData(options = {}) {
     try {
-      const { startDate, endDate, period = "MONTHLY", deviceType = "Level1", deviceNo } = options
+      const { startDate, period = "MONTHLY", deviceType = "Level1", deviceNumber } = options
 
       const params = {
         period,
@@ -102,9 +111,8 @@ class ExternalApiService {
       }
 
       if (startDate) params.startDate = startDate
-      if (endDate) params.endDate = endDate
-      // Add the new deviceNo parameter if it exists
-      if (deviceNo) params.deviceNo = deviceNo
+      // Keep the app-facing name consistent; the upstream analytics API calls it deviceNo.
+      if (deviceNumber) params.deviceNo = deviceNumber
 
       const response = await this.apiClient.get("/analytic-data", { params })
 
@@ -121,14 +129,8 @@ class ExternalApiService {
   // Fetch raw sensor data from external API
   async getSensorData(options = {}) {
     try {
-      const { page = 0, size = 10, deviceId, startDate, endDate, sensorType } = options
-
+      const { page = 0, size = 10 } = options
       const params = { page, size }
-
-      if (deviceId) params.deviceId = deviceId
-      if (startDate) params.startDate = startDate
-      if (endDate) params.endDate = endDate
-      if (sensorType) params.sensorType = sensorType
 
       const response = await this.apiClient.get("/sensor-data", { params })
 
@@ -139,6 +141,8 @@ class ExternalApiService {
           page,
           size,
           total: response.data?.totalElements || 0,
+          totalPages: response.data?.totalPages,
+          numberOfElements: response.data?.numberOfElements,
         },
         timestamp: new Date().toISOString(),
       }

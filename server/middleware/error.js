@@ -48,9 +48,9 @@ const errorHandler = (err, req, res, next) => {
     user: req.user?.username || "anonymous",
   }
 
-  console.error(`❌ API error (${statusCode}): ${err.message}`.red)
-  console.error("📍 Request info:".yellow, JSON.stringify(requestInfo))
-  if (process.env.NODE_ENV === "development" && err.stack) {
+  const logRequestError = statusCode >= 500 ? console.error : console.warn
+  logRequestError(`[API] Request failed (${statusCode}): ${err.message}`, requestInfo)
+  if (process.env.NODE_ENV === "development" && statusCode >= 500 && err.stack) {
     console.error(`📚 Stack: ${err.stack}`.red)
   }
 

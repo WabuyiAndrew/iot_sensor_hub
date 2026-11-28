@@ -31,7 +31,7 @@ export const useRealtimeChartData = (deviceId, parameters = [], options = {}) =>
 
   const processNewData = useCallback(
     (sensorData) => {
-      if (!sensorData || sensorData.deviceId !== deviceId) return
+      if (!sensorData || (deviceId !== "dashboard" && sensorData.deviceId !== deviceId)) return
 
       const timestamp = new Date(sensorData.timestamp || Date.now())
       const now = Date.now()

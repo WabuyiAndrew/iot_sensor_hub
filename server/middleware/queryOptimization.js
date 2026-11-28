@@ -15,7 +15,7 @@ const queryOptimizationMiddleware = (options = {}) => {
       const duration = Date.now() - startTime
 
       if (logSlowQueries && duration > slowQueryThreshold) {
-        console.log(`🐌 Slow query detected: ${req.method} ${req.path} took ${duration}ms`)
+        console.log(`🐌 Slow HTTP request: ${req.method} ${req.path} took ${duration}ms`)
       }
 
       return originalJson.call(this, data)

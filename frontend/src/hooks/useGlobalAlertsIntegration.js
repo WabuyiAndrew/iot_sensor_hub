@@ -75,8 +75,8 @@ export const useGlobalAlertsIntegration = () => {
       ...deviceStats,
       devicesMonitored: filteredDevices.length,
       totalDevices: filteredDevices.length,
-      activeDevices: filteredDevices.filter((d) => d.status === "active").length,
-      inactiveDevices: filteredDevices.filter((d) => d.status === "inactive").length,
+      activeDevices: filteredDevices.filter((d) => d.status === "online").length,
+      inactiveDevices: filteredDevices.filter((d) => d.status === "offline").length,
       tanksMonitored: deviceStats.tanksMonitored, 
     }
   }, [deviceStats, filteredDevices, user])

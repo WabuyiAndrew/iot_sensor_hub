@@ -14,6 +14,7 @@ Browser login uses a secure HttpOnly cookie and `withCredentials`; do not copy s
 | `/api/devices` | Device lists, status, sensor readings/history, and device-to-tank actions |
 | `/api/tank-types` | Tank lists/details, volume retrieval, recalculation, and admin tank management |
 | `/api/sensor` | Raw sensor data, analytics, historical ranges, and administrative cleanup/threshold operations |
+| `/api/ingest` | First-party device readings and TCP gateway raw frames |
 | `/api/volume-history` | Volume history queries and administrative maintenance |
 | `/api/alerts` | Alert queries and management |
 | `/api/thresholds` | Alert threshold management |
@@ -21,6 +22,12 @@ Browser login uses a secure HttpOnly cookie and `withCredentials`; do not copy s
 | `/api/proxy` | Proxied status and sensor service queries |
 
 The precise route methods, authorization middleware, validation, and response shapes are defined in `server/routes/` and `server/controllers/`. Treat those files as authoritative. Before publishing a formal OpenAPI contract, enumerate all mounted routes and verify schemas against controller behavior; this document intentionally does not guess at undocumented payloads.
+
+## Native device ingestion
+
+Native devices post to the platform API, not directly to MongoDB or the external provider. Register them in **Devices** with **Direct device connection** selected; the create response includes a per-device key once. The database stores only its hash. Send structured readings to `POST /api/ingest/readings` with `Authorization: Device <per-device-key>`, or use the TCP gateway route for supported `FEDC` frames. The TCP daemon uses a separate `DEVICE_INGEST_GATEWAY_KEY`. Both routes persist into the platform sensor store; see the [ingestion guide](native-device-ingestion.md) for payloads and setup.
+
+Native ingestion routes require HTTPS in production. Do not put device or gateway keys in browser code, URLs, logs, or source control. The shared gateway key is only for the TCP daemon path; structured devices use their individual key.
 
 ## Health
 

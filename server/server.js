@@ -17,6 +17,7 @@ const { queryOptimizationMiddleware, addQueryHints, queryCacheMiddleware } = req
 const errorHandler = require("./middleware/error")
 const userRoutes = require("./routes/userRoutes")
 const deviceRoutes = require("./routes/deviceRoutes")
+const nativeIngestionRoutes = require("./routes/nativeIngestionRoutes")
 const tankTypeRoutes = require("./routes/tankTypeRoutes")
 const sensorRoutes = require("./routes/sensorRoutes")
 const blogRoutes = require("./routes/blogRoutes")
@@ -203,7 +204,7 @@ const createRateLimit = (windowMs, max, message, options = {}) => {
 }
 
 // Apply rate limits
-app.use("/api/sensor/raw-data", createRateLimit(60 * 1000, 500, "Too many sensor data submissions"))
+app.use("/api/ingest", createRateLimit(60 * 1000, 1000, "Too many device readings"))
 app.use("/api/users/login", createRateLimit(15 * 60 * 1000, 10, "Too many login attempts", { skipSuccessfulRequests: true }))
 app.use("/api/users/forgot-password", createRateLimit(15 * 60 * 1000, 5, "Too many password reset requests"))
 app.use("/api/users/reset-password", createRateLimit(15 * 60 * 1000, 10, "Too many password reset attempts"))
@@ -296,6 +297,7 @@ const optimizeDatabase = async () => {
     const criticalIndexes = [
       ['users', { emailid: 1 }, { unique: true }],
       ['devices', { serialNumber: 1 }, { unique: true }],
+      ['devices', { assignedToUser: 1, status: 1 }],
       ['sensordatas', { deviceId: 1, timestamp: -1 }],
       ['sensordatas', { timestamp: -1 }],
       ['alerts', { status: 1, timestamp: -1 }],
@@ -687,8 +689,23 @@ app.get("/health", async (req, res) => {
   }
 })
 
+// Keep API handlers from querying MongoDB while the initial connection is pending.
+// The HTTP server stays available for health checks during database startup.
+app.use("/api", (req, res, next) => {
+  if (isDatabaseConnected && mongoose.connection.readyState === 1) return next()
+
+  res.setHeader("Retry-After", "2")
+  return res.status(503).json({
+    success: false,
+    message: "The service is starting up. Please try again shortly.",
+    code: "DATABASE_NOT_READY",
+    requestId: req.requestId,
+  })
+})
+
 // API routes
 app.use("/api/users", userRoutes)
+app.use("/api/ingest", nativeIngestionRoutes)
 app.use("/api/devices", deviceRoutes)
 app.use("/api/tank-types", tankTypeRoutes)
 app.use("/api/sensor", sensorRoutes)
@@ -856,7 +873,8 @@ app.get("/api", (req, res) => {
       users: "/api/users",
       devices: "/api/devices", 
       tankTypes: "/api/tank-types",
-      sensorDataIngest: "/api/sensor/raw-data",
+      sensorDataIngest: "/api/ingest/readings",
+      rawFrameIngest: "/api/ingest/raw-hex",
       sensorHistory: "/api/sensor/history",
       tankVolumeHistory: "/api/sensor/tank-volume-history/:tankId",
       volumeHistory: "/api/volume-history",
@@ -1063,7 +1081,7 @@ wss.on("connection", (ws, req) => {
             case "dashboard_stats":
               const totalUsers = await User.countDocuments()
               const totalDevices = await Device.countDocuments()
-              const activeDevices = await Device.countDocuments({ status: "active" })
+              const activeDevices = await Device.countDocuments({ status: "online" })
               const totalAlerts = await Alert.countDocuments()
               responseData = {
                 totalUsers,
@@ -1203,8 +1221,6 @@ const setupChangeStreams = () => {
         const newSensorData = change.fullDocument
         if (!newSensorData) return
         
-        console.log(`📊 [Change Stream] New sensor data: ${newSensorData.deviceId}`)
-        
         const device = await Device.findById(newSensorData.deviceId)
           .populate("tankType")
           .populate("assignedToUser")
@@ -1212,6 +1228,11 @@ const setupChangeStreams = () => {
           .maxTimeMS(8000)
           
         if (!device) return
+
+        // Historical backfill rows are stored for charts, but they must not be
+        // replayed to live clients or treated as newly arrived device readings.
+        if (newSensorData.source !== "native_device" && device.lastSeen && new Date(newSensorData.timestamp) < new Date(device.lastSeen)) return
+        console.log(`📊 [Change Stream] New sensor data: ${newSensorData.deviceId}`)
         
         const enrichedData = {
           ...newSensorData,
