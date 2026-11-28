@@ -2,10 +2,9 @@ import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { Activity, ArrowRight, Bell, Gauge, HardDrive, Mail, MapPin } from "lucide-react"
 import axios from "axios"
+import { API_ORIGIN } from "../config/api"
 import { PublicSiteFooter, PublicSiteHeader } from "./PublicSiteChrome"
 import "./LandingPage.css"
-
-const baseUrl = process.env.REACT_APP_BASE_URL || "http://localhost:5001"
 
 export default function LandingPage() {
   const [posts, setPosts] = useState([])
@@ -14,7 +13,7 @@ export default function LandingPage() {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    axios.get(`${baseUrl}/api/blog?limit=3&featured=true`)
+    axios.get(`${API_ORIGIN}/api/blog?limit=3&featured=true`)
       .then(({ data }) => { if (data.success) setPosts(data.data || []) })
       .catch(() => setPosts([]))
   }, [])
@@ -50,12 +49,7 @@ export default function LandingPage() {
     setSubmitting(true)
     setStatus("")
     try {
-      const response = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      })
-      if (!response.ok) throw new Error("Contact request failed")
+      await axios.post(`${API_ORIGIN}/api/contact`, form)
       setStatus("success")
       setForm({ name: "", email: "", subject: "", message: "" })
     } catch {

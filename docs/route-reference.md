@@ -10,6 +10,7 @@ This table covers route groups mounted by `server/server.js`, reviewed 28 Novemb
 | `GET` | `/api/sensor/health` | Public | Sensor/external API proxy health response. |
 | `GET` | `/api/proxy/health` | Public | Checks external API health. |
 | `GET` | `/api/devices/status` | Public | Device status list route is registered before device authentication middleware. Review whether public exposure is intended. |
+| `POST` | `/api/contact` | Public; rate limited | Sends the landing-page contact form to `CONTACT_RECIPIENT_EMAIL`; requires a configured email provider. |
 
 ## Users (`/api/users`)
 

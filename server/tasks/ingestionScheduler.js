@@ -40,6 +40,26 @@ const scheduledJobs = new Map()
 let isSchedulerRunning = false
 let isIngestionJobRunning = false
 let isDeviceStatusSyncRunning = false // New flag to prevent concurrent device status sync jobs
+const externalFailureLogTimes = new Map()
+const EXTERNAL_FAILURE_COOLDOWN_MS = 5 * 60 * 1000
+
+const isExternalFailureCoolingDown = (key) => {
+  const lastFailureAt = externalFailureLogTimes.get(key)
+  return Boolean(lastFailureAt && Date.now() - lastFailureAt < EXTERNAL_FAILURE_COOLDOWN_MS)
+}
+
+const logExternalFailure = (key, error) => {
+  const now = Date.now()
+  const lastLoggedAt = externalFailureLogTimes.get(key) || 0
+  if (now - lastLoggedAt < EXTERNAL_FAILURE_COOLDOWN_MS) return
+  externalFailureLogTimes.set(key, now)
+  logger.warn("External data source is temporarily unavailable", {
+    source: key,
+    code: error.code || "EXTERNAL_API_ERROR",
+    cause: error.causeCode,
+    message: error.message,
+  })
+}
 
 /**
  * Helper function to parse numeric values from strings with units
@@ -64,19 +84,17 @@ function mapExternalDataToLocalSchema(rawDataPoint, deviceId, deviceSerialNumber
 const syncDeviceStatusFromExternalAPI = async () => {
   // Check if device status sync should be skipped
   if (process.env.SKIP_DEVICE_STATUS_SYNC === 'true') {
-    console.log("⚠️ [Scheduler] Device status sync is disabled via environment variable")
     return
   }
+  if (isExternalFailureCoolingDown("device-status")) return
 
   // Prevent concurrent runs
   if (isDeviceStatusSyncRunning) {
-    console.log("⚠️ [Scheduler] Device status sync is already running, skipping this run.".yellow)
     return
   }
   isDeviceStatusSyncRunning = true
 
   try {
-    console.log("🔄 [Scheduler] Starting device status synchronization...")
     const startTime = Date.now()
 
     // Step 1: Get all devices from local database
@@ -86,20 +104,12 @@ const syncDeviceStatusFromExternalAPI = async () => {
       .maxTimeMS(10000)
 
     if (localDevices.length === 0) {
-      console.log("⚠️ [Scheduler] No devices found in local database")
       return
     }
 
-    console.log(`🔍 [Scheduler] Found ${localDevices.length} devices to check status for`)
-
     // Step 2: Prepare device parameters for API call
     const deviceSerialNumbers = localDevices.map((device) => device.serialNumber)
-    const devicesParam = deviceSerialNumbers.join(",")
-
-    console.log(`📡 [Scheduler] Requesting status for devices: ${devicesParam}`)
-
     if (!externalApiService) {
-      console.warn("⚠️ [Scheduler] External API service is unavailable; device status sync was skipped.")
       return
     }
 
@@ -110,47 +120,33 @@ const syncDeviceStatusFromExternalAPI = async () => {
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        console.log(`🔗 [Scheduler] Attempt ${attempt}/${maxRetries}: Calling external API...`)
         const result = await externalApiService.getDeviceStatus(deviceSerialNumbers)
         const data = result?.data
         deviceStatusData = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : []
-        console.log(`✅ [Scheduler] Successfully parsed ${deviceStatusData.length} device status records`)
+        externalFailureLogTimes.delete("device-status")
         fetchSuccess = true
         break
       } catch (error) {
-        const errorMessage = error.message || "External API request failed"
-
-        console.error(`❌ [Scheduler] Fetch error details:`)
-        console.error(`   - Error type: ${error.name}`)
-        console.error(`   - Error message: ${errorMessage}`)
-        console.error(`   - Attempt: ${attempt}/${maxRetries}`)
+        if (attempt === maxRetries || error.retryable === false) {
+          logExternalFailure("device-status", error)
+          break
+        }
 
         if (attempt < maxRetries) {
           const delay = 1000 * Math.pow(2, attempt - 1)
-          console.warn(
-            `⚠️ [Scheduler] Device status fetch failed (Attempt ${attempt}/${maxRetries}): ${errorMessage}. Retrying in ${delay}ms...`,
-          )
           await new Promise((res) => setTimeout(res, delay))
-        } else {
-          console.error(`❌ [Scheduler] Failed to fetch device status after ${maxRetries} attempts: ${errorMessage}`)
         }
       }
     }
 
     if (!fetchSuccess) {
-      console.log("⚠️ [Scheduler] Could not fetch device status from external API")
-      console.log("💡 [Scheduler] Device status sync will be skipped. Individual device data fetching will continue.")
-
       // Don't mark all devices as unknown, just update the lastStatusCheck
       await Device.updateMany({}, { lastStatusCheck: new Date() })
       return
     }
 
-    console.log(`✅ [Scheduler] Successfully fetched status for ${deviceStatusData.length} devices from external API`)
-
     // Step 4: Process the status data and update local database
     let devicesUpdated = 0
-    let devicesUnchanged = 0
     let devicesNotFound = 0
 
     const statusMap = new Map()
@@ -190,15 +186,9 @@ const syncDeviceStatusFromExternalAPI = async () => {
             updateData.location = externalStatus.location
           }
 
+          await Device.findByIdAndUpdate(device._id, updateData)
           if (externalStatus.status && device.status !== externalStatus.status && device.status !== "maintenance") {
-            await Device.findByIdAndUpdate(device._id, updateData)
             devicesUpdated++
-            console.log(
-              `📝 [Scheduler] Updated device ${device.name} (${device.serialNumber}) status: ${device.status} -> ${externalStatus.status}`,
-            )
-          } else {
-            await Device.findByIdAndUpdate(device._id, updateData)
-            devicesUnchanged++
           }
         } else {
           devicesNotFound++
@@ -206,34 +196,31 @@ const syncDeviceStatusFromExternalAPI = async () => {
             ...(device.status === "maintenance" ? {} : { status: "offline" }),
             lastStatusCheck: new Date(),
           })
-          console.log(
-            `⚠️ [Scheduler] Device ${device.name} (${device.serialNumber}) not found in external API, marking as offline`,
-          )
         }
       } catch (updateError) {
-        console.error(`❌ [Scheduler] Error updating device ${device.serialNumber}:`, updateError.message)
+        logger.warn("Could not update device from external status", {
+          deviceNumber: device.serialNumber,
+          error: updateError.message,
+        })
       }
     }
 
     const processingTimeMs = (Date.now() - startTime).toFixed(0)
-    console.log(`✅ [Scheduler] Device status sync completed:`)
-    console.log(`\t- Total devices checked: ${localDevices.length}`)
-    console.log(`\t- Devices updated: ${devicesUpdated}`)
-    console.log(`\t- Devices unchanged: ${devicesUnchanged}`)
-    console.log(`\t- Devices not found in API: ${devicesNotFound}`)
-    console.log(`\t- Processing time: ${processingTimeMs}ms`)
-
-    logger.info("Device status sync completed", {
-      totalDevices: localDevices.length,
-      devicesUpdated,
-      devicesUnchanged,
-      devicesNotFound,
-      processingTimeMs,
-    })
+    if (devicesUpdated > 0) {
+      logger.info("Device status sync completed", {
+        totalDevices: localDevices.length,
+        devicesUpdated,
+        devicesNotFound,
+        processingTimeMs,
+      })
+    } else if (devicesNotFound > 0) {
+      logExternalFailure("device-status-missing-records", {
+        code: "DEVICE_STATUS_MISSING",
+        message: `Status response did not include ${devicesNotFound} registered device(s).`,
+      })
+    }
   } catch (error) {
     logger.error("Device status sync failed", { error: error.message })
-    console.error("❌ [Scheduler] Device status sync error:", error.message)
-    console.error("❌ [Scheduler] Full error stack:", error.stack)
   } finally {
     isDeviceStatusSyncRunning = false
   }
@@ -253,39 +240,27 @@ const syncNativeDeviceLiveness = async () => {
 
 const fetchAndDistributeRawData = async () => {
   if (!externalApiService) {
-    console.warn("⚠️ [Scheduler] External API service not available, skipping data fetch".yellow)
     return
   }
+  if (isExternalFailureCoolingDown("raw-sensor-data")) return
 
   if (isIngestionJobRunning) {
-    console.log("⚠️ [Scheduler] Ingestion job is already running, skipping this run.".yellow)
     return
   }
   isIngestionJobRunning = true
 
   try {
-    console.log("🔄 [Scheduler] Starting bulk data fetch and distribution...")
     const startTime = Date.now()
 
     const localDevices = await Device.find({ dataSource: { $ne: "native" } }).select("_id serialNumber name type status dataSource").lean().maxTimeMS(10000)
 
     if (localDevices.length === 0) {
-      console.log("⚠️ [Scheduler] No devices found in local database")
       isIngestionJobRunning = false
       return
     }
 
-    console.log(`🔍 [Scheduler] Found ${localDevices.length} local devices:`)
-    localDevices.forEach((device, index) => {
-      console.log(`   ${index + 1}. Serial: ${device.serialNumber}, Name: ${device.name}, Status: ${device.status}`)
-    })
-
     let totalInserted = 0
-    let totalDuplicates = 0
-    let totalInvalidTimestamps = 0
-    let devicesProcessed = 0
     let devicesWithNewData = 0
-    let processingErrors = 0
     const maxRetries = 3
     const pageSize = 500
     const deviceStates = await Promise.all(localDevices.map(async (device) => {
@@ -299,13 +274,8 @@ const fetchAndDistributeRawData = async () => {
       }
     }))
 
-    deviceStates.forEach(({ device, lastTimestamp }) => {
-      console.log(`🔄 [Scheduler] Preparing ${device.name} (${device.serialNumber}); local watermark: ${lastTimestamp?.toISOString() || "None"}`)
-    })
-
     let page = 0
     let totalPages = Infinity
-    let pagesFetched = 0
 
     while (page < totalPages && deviceStates.some((state) => !state.scanComplete)) {
       let pageData = null
@@ -315,12 +285,11 @@ const fetchAndDistributeRawData = async () => {
           pageData = await externalApiService.getSensorData({ page, size: pageSize })
           break
         } catch (error) {
-          if (attempt === maxRetries) {
-            processingErrors++
-            console.error(`❌ [Scheduler] Failed to fetch raw data page ${page} after ${maxRetries} attempts: ${error.message}`)
+          if (attempt === maxRetries || error.retryable === false) {
+            logExternalFailure("raw-sensor-data", error)
+            break
           } else {
             const delay = 1000 * Math.pow(2, attempt - 1)
-            console.warn(`⚠️ [Scheduler] Raw data page ${page} failed (attempt ${attempt}/${maxRetries}); retrying in ${delay}ms.`)
             await new Promise((resolve) => setTimeout(resolve, delay))
           }
         }
@@ -330,7 +299,7 @@ const fetchAndDistributeRawData = async () => {
 
       const pageRecords = Array.isArray(pageData.data?.content) ? pageData.data.content : []
       totalPages = Number(pageData.data?.totalPages ?? pageData.pagination?.totalPages ?? totalPages)
-      pagesFetched++
+      externalFailureLogTimes.delete("raw-sensor-data")
 
       if (pageRecords.length === 0) break
 
@@ -356,21 +325,15 @@ const fetchAndDistributeRawData = async () => {
       page++
     }
 
-    console.log(`📄 [Scheduler] Scanned ${pagesFetched} external API page(s) at ${pageSize} records per page.`)
-
     for (const state of deviceStates) {
       const { device, lastTimestamp, records: deviceRecords } = state
-      devicesProcessed++
-
       const newestDeviceRecord = deviceRecords.reduce((newest, record) => {
         const timestamp = new Date(record.dateCreated || record.timestamp)
         if (isNaN(timestamp.getTime())) return newest
         return !newest || timestamp > newest.timestamp ? { timestamp, record } : newest
       }, null)
 
-      console.log(`📄 [Scheduler] ${device.serialNumber}: matched ${deviceRecords.length} upstream record(s).`)
       if (newestDeviceRecord) {
-        console.log(`   - Newest upstream record: ${newestDeviceRecord.timestamp.toISOString()}`)
         const upstreamType = String(newestDeviceRecord.record.deviceType || "").trim()
         const supportedDeviceTypes = Device.schema.path("type").enumValues
         const deviceUpdate = { lastSeen: newestDeviceRecord.timestamp }
@@ -384,8 +347,6 @@ const fetchAndDistributeRawData = async () => {
       const newerRecords = deviceRecords.filter((record) => {
         const timestamp = new Date(record.dateCreated || record.timestamp)
         if (isNaN(timestamp.getTime())) {
-          totalInvalidTimestamps++
-          console.warn(`⚠️ [Scheduler] Skipping ${device.serialNumber} record with invalid timestamp.`)
           return false
         }
         return !lastTimestamp || timestamp > lastTimestamp
@@ -401,7 +362,6 @@ const fetchAndDistributeRawData = async () => {
       const recordsToInsert = newerRecords.filter((record) => {
         const timestamp = new Date(record.dateCreated || record.timestamp).toISOString()
         if (existingTimestampsSet.has(timestamp)) {
-          totalDuplicates++
           return false
         }
         return true
@@ -411,32 +371,19 @@ const fetchAndDistributeRawData = async () => {
         await SensorData.insertMany(recordsToInsert)
         totalInserted += recordsToInsert.length
         devicesWithNewData++
-        console.log(`✅ [Scheduler] Ingestion for ${device.serialNumber}: inserted ${recordsToInsert.length} new record(s).`)
-      } else {
-        console.log(`ℹ️ [Scheduler] Ingestion for ${device.serialNumber}: no new records beyond the local watermark.`)
       }
     }
 
     const processingTimeMs = (Date.now() - startTime).toFixed(0)
-    console.log(`✅ [Scheduler] Bulk ingestion completed:`)
-    console.log(`\t- Total records inserted: ${totalInserted}`)
-    console.log(`\t- Total duplicates skipped: ${totalDuplicates}`)
-    console.log(`\t- Total invalid timestamps skipped: ${totalInvalidTimestamps}`)
-    console.log(`\t- Devices processed: ${devicesProcessed}`)
-    console.log(`\t- Devices with new data: ${devicesWithNewData}`)
-    console.log(`\t- Processing errors: ${processingErrors}`)
-    console.log(`\t- Processing time: ${processingTimeMs}ms`)
-
-    logger.info("Bulk data ingestion completed", {
-      totalInserted,
-      totalDuplicates,
-      devicesProcessed,
-      devicesWithNewData,
-      processingTimeMs,
-    })
+    if (totalInserted > 0) {
+      logger.info("External sensor data ingested", {
+        totalInserted,
+        devicesWithNewData,
+        processingTimeMs,
+      })
+    }
   } catch (error) {
     logger.error("Bulk data fetch and distribution failed", { error: error.message })
-    console.error("❌ [Scheduler] Bulk ingestion error:", error.message)
   } finally {
     isIngestionJobRunning = false
   }
@@ -444,8 +391,6 @@ const fetchAndDistributeRawData = async () => {
 
 const processRawSensorData = async () => {
   try {
-    logger.info("Starting raw sensor data processing")
-    console.log("📊 [Scheduler] Processing raw sensor data...".cyan)
 
     const latestAnalytics = await Analytics.findOne()
       .sort({ timestamp: -1 })
@@ -468,11 +413,8 @@ const processRawSensorData = async () => {
       .maxTimeMS(15000)
 
     if (unprocessedData.length === 0) {
-      console.log("📊 [Scheduler] No new sensor data to process".gray)
       return
     }
-
-    console.log(`📊 [Scheduler] Processing ${unprocessedData.length} sensor readings...`.blue)
 
     const deviceGroups = {}
 
@@ -611,15 +553,10 @@ const processRawSensorData = async () => {
             await Analytics.create(analyticsData)
             processedCount++
           } catch (createError) {
-            if (createError.code === 11000) {
-              console.log(`⚠️ [Scheduler] Duplicate analytics entry skipped for device ${deviceId}`)
-            } else {
-              throw createError
-            }
+            if (createError.code !== 11000) throw createError
           }
         }
 
-        logger.info("Processed device readings", { deviceId, readingCount: readings.length })
       } catch (deviceError) {
         logger.error("Error processing device data", {
           deviceId,
@@ -628,17 +565,14 @@ const processRawSensorData = async () => {
       }
     }
 
-    console.log(`✅ [Scheduler] Processed ${processedCount} readings into analytics`.green)
-    logger.info("Sensor data processing completed", { processedCount })
+    if (processedCount > 0) logger.info("Sensor data processing completed", { processedCount })
   } catch (error) {
     logger.error("Raw sensor data processing failed", { error: error.message })
-    console.error("❌ [Scheduler] Sensor data processing error:", error.message)
   }
 }
 
 const cleanupOldData = async () => {
   try {
-    console.log("🧹 [Scheduler] Starting data cleanup...".yellow)
 
     const retentionDays = Number.parseInt(process.env.DATA_RETENTION_DAYS) || 90
     const cutoffDate = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
@@ -652,10 +586,6 @@ const cleanupOldData = async () => {
       timestamp: { $lt: cutoffDate },
     }).maxTimeMS(30000)
 
-    console.log(
-      `🧹 [Scheduler] Cleanup completed - Removed ${deletedSensorData.deletedCount} sensor readings and ${deletedAnalytics.deletedCount} analytics entries`
-        .green,
-    )
     logger.info("Data cleanup completed", {
       deletedSensorData: deletedSensorData.deletedCount,
       deletedAnalytics: deletedAnalytics.deletedCount,
@@ -663,14 +593,11 @@ const cleanupOldData = async () => {
     })
   } catch (error) {
     logger.error("Data cleanup failed", { error: error.message })
-    console.error("❌ [Scheduler] Data cleanup error:", error.message)
   }
 }
 
 const generateDailySummary = async () => {
   try {
-    console.log("📈 [Scheduler] Generating daily summary...".blue)
-
     const today = new Date()
     const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate())
     const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000)
@@ -730,31 +657,23 @@ const generateDailySummary = async () => {
       })
     }
 
-    console.log(`📈 [Scheduler] Daily summary completed for ${activeDevices.length} devices`.green)
   } catch (error) {
     logger.error("Daily summary generation failed", { error: error.message })
-    console.error("❌ [Scheduler] Daily summary error:", error.message)
   }
 }
 
 const startIngestionJob = () => {
   if (!externalApiService) {
-    console.warn("⚠️ [Scheduler] External API service not available, skipping ingestion job".yellow)
     return null
   }
-
-  console.log("🚀 [Scheduler] Starting bulk sensor data ingestion job...")
 
   const ingestionJob = cron.schedule(
     "*/3 * * * *",
     async () => {
-      console.log("🔄 [Scheduler] Running scheduled bulk sensor data ingestion job...")
       try {
         await fetchAndDistributeRawData()
-        console.log("✅ [Scheduler] Bulk ingestion job completed successfully.")
       } catch (err) {
         logger.error("Error during bulk ingestion job", { error: err.message })
-        console.error("❌ [Scheduler] Error during bulk ingestion job:", err.message)
       }
     },
     {
@@ -770,22 +689,16 @@ const startIngestionJob = () => {
 const startDeviceStatusSyncJob = () => {
   // Check if device status sync should be skipped
   if (process.env.SKIP_DEVICE_STATUS_SYNC === 'true') {
-    console.log("⚠️ [Scheduler] Device status sync job is disabled via environment variable")
     return null
   }
-
-  console.log("🚀 [Scheduler] Starting device status synchronization job...")
 
   const deviceStatusJob = cron.schedule(
     "*/2 * * * *",
     async () => {
-      console.log("🔄 [Scheduler] Running scheduled device status sync job...")
       try {
         await syncDeviceStatusFromExternalAPI()
-        console.log("✅ [Scheduler] Device status sync job completed successfully.")
       } catch (err) {
         logger.error("Error during device status sync job", { error: err.message })
-        console.error("❌ [Scheduler] Error during device status sync job:", err.message)
       }
     },
     {
@@ -817,8 +730,6 @@ const startIngestionScheduler = () => {
   }
 
   try {
-    console.log("🚀 [Scheduler] Starting enhanced ingestion scheduler...".green.bold)
-
     const dataProcessingJob = cron.schedule(
       "*/5 * * * *",
       () => {
@@ -888,33 +799,17 @@ const startIngestionScheduler = () => {
 
     isSchedulerRunning = true
 
-    console.log("✅ [Scheduler] Enhanced ingestion scheduler started successfully".green)
-    console.log("📅 [Scheduler] Jobs scheduled:".blue)
-    console.log("   • Data processing: Every 5 minutes".gray)
-    console.log("   • Data cleanup: Daily at 2:00 AM".gray)
-    console.log("   • Daily summary: Daily at 11:59 PM".gray)
-    if (deviceStatusJob) {
-      console.log("   • Device status sync: Every 2 minutes".gray)
-    } else {
-      console.log("   • Device status sync: DISABLED (SKIP_DEVICE_STATUS_SYNC=true)".yellow)
-    }
-    if (bulkIngestionJob) {
-      console.log("   • Bulk data ingestion: Every 3 minutes".gray)
-    }
-
     if (deviceStatusJob) {
       setTimeout(() => {
-        console.log("🚀 [Scheduler] Running initial device status sync...".blue)
         syncDeviceStatusFromExternalAPI().catch((error) => {
-          console.error("❌ [Scheduler] Initial device status sync failed:", error.message)
+          logger.error("Initial device status sync failed", { error: error.message })
         })
       }, 3000)
     }
 
     setTimeout(() => {
-      console.log("🚀 [Scheduler] Running initial bulk data fetch...".blue)
       fetchAndDistributeRawData().catch((error) => {
-        console.error("❌ [Scheduler] Initial bulk data fetch failed:", error.message)
+        logger.error("Initial bulk data fetch failed", { error: error.message })
       })
     }, 5000)
 
@@ -926,33 +821,27 @@ const startIngestionScheduler = () => {
     })
   } catch (error) {
     logger.error("Failed to start enhanced ingestion scheduler", { error: error.message })
-    console.error("❌ [Scheduler] Failed to start enhanced ingestion scheduler:", error.message)
     throw error
   }
 }
 
 const stopIngestionScheduler = () => {
   try {
-    console.log("🛑 [Scheduler] Stopping ingestion scheduler...".yellow)
-
-    scheduledJobs.forEach((job, name) => {
+    scheduledJobs.forEach((job) => {
       try {
         job.stop()
         job.destroy()
-        console.log(`   • Stopped ${name}`.gray)
       } catch (jobError) {
-        console.error(`   • Error stopping ${name}:`, jobError.message)
+        logger.warn("Scheduled job did not stop cleanly", { error: jobError.message })
       }
     })
 
     scheduledJobs.clear()
     isSchedulerRunning = false
 
-    console.log("✅ [Scheduler] Ingestion scheduler stopped".green)
     logger.info("Ingestion scheduler stopped")
   } catch (error) {
     logger.error("Error stopping ingestion scheduler", { error: error.message })
-    console.error("❌ [Scheduler] Error stopping scheduler:", error.message)
   }
 }
 

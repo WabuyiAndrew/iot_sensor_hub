@@ -22,7 +22,7 @@ flowchart LR
 - **Backend:** `server/server.js` mounts REST routers, authentication, health reporting, WebSocket support, and background work.
 - **Database:** MongoDB stores users, devices, tanks, readings, and related operational records.
 - **Native ingestion:** `POST /api/ingest/readings` accepts structured JSON using an individual device credential. `POST /api/ingest/raw-hex` accepts existing `FEDC` frames through the TCP daemon using a shared gateway credential. Both require the device to be registered as `dataSource: native`; Express persists readings in `SensorData`, then the database change stream distributes inserts to authorized WebSocket clients. See [native device ingestion](native-device-ingestion.md).
-- **External data adapter:** devices with `dataSource: external_api` continue to use the upstream service in `server/services/externalApiService.js`. The scheduler mirrors external readings into the same local sensor store. Native devices are excluded from external polling. This remains a demo/import source; frontend reads go through the platform API.
+- **External data adapter:** devices with `dataSource: external_api` use the configured upstream service in `server/services/externalApiService.js`. The scheduler mirrors external readings into the same local sensor store. Native devices are excluded from external polling. This remains a demo/import source; frontend reads go through platform API contracts. The upstream base URL is configured with `EXTERNAL_API_BASE_URL`.
 - **Email:** password recovery uses Resend when configured; local SMTP is a development fallback.
 - **Hosting:** the current demo runs as a Render Static Site plus a Render Web Service, with MongoDB Atlas.
 
@@ -48,4 +48,4 @@ The browser receives a `bonaa_session` HttpOnly cookie after login. The JWT is n
 
 ## Live data
 
-The UI opens a WebSocket for real-time events and retries temporary disconnections. REST endpoints remain the source for initial and historical data. Reconnect behavior and event payloads are implemented in `frontend/src/contexts/WebSocketContext.js` and the backend WebSocket handlers; verify both when changing event names or authentication. Some upstream HTTP calls currently disable TLS certificate validation; see [security and readiness](security-and-readiness.md). That must be corrected before production use.
+The UI opens a WebSocket for real-time events and retries temporary disconnections. REST endpoints remain the source for initial and historical data. Reconnect behavior and event payloads are implemented in `frontend/src/contexts/WebSocketContext.js` and the backend WebSocket handlers; verify both when changing event names or authentication. The documented upstream endpoint uses plain HTTP; see [security and readiness](security-and-readiness.md) before using it with sensitive data.

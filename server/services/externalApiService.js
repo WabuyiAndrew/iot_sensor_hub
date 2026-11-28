@@ -1,59 +1,27 @@
 
 const axios = require("axios")
 const { ErrorResponse } = require("../utils/errorResponse")
-const https = require("https")
 
 class ExternalApiService {
   constructor() {
-    this.baseURL = "http://188.166.125.28/nkusu-iot/api/nkusu-iot"
+    this.baseURL = (process.env.EXTERNAL_API_BASE_URL || "http://188.166.125.28/nkusu-iot/api/nkusu-iot").replace(/\/+$/, "")
     this.timeout = 30000 // 30 seconds timeout
-
-    // Create a new HTTPS agent to bypass SSL certificate validation
-    const agent = new https.Agent({
-      rejectUnauthorized: false,
-    })
 
     // Create axios instance with default config
     this.apiClient = axios.create({
       baseURL: this.baseURL,
       timeout: this.timeout,
+      maxRedirects: 0,
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      httpsAgent: agent, // Use the new agent for HTTPS requests
     })
 
-    // Add request interceptor for logging
-    this.apiClient.interceptors.request.use(
-      (config) => {
-        const query = config.params ? new URLSearchParams(config.params).toString() : ""
-        const requestUrl = `${config.url}${query ? `?${query}` : ""}`
-        console.log(`[External API] ${config.method?.toUpperCase()} ${requestUrl}`)
-        return config
-      },
-      (error) => {
-        console.error("[External API] Request error:", error)
-        return Promise.reject(error)
-      },
-    )
-
-    // Add response interceptor for error handling
+    // Successful polling is intentionally quiet; failures are summarized by the scheduler.
     this.apiClient.interceptors.response.use(
-      (response) => {
-        console.log(`[External API] Response: ${response.status} ${response.statusText}`)
-        return response
-      },
+      (response) => response,
       (error) => {
-        const rejectionDetails = error.response
-          ? {
-              status: error.response.status,
-              url: error.config?.url,
-              params: error.config?.params,
-              response: error.response.data,
-            }
-          : { message: error.message }
-        console.warn("[External API] Request rejected:", JSON.stringify(rejectionDetails).slice(0, 1200))
         return Promise.reject(this.handleApiError(error))
       },
     )
@@ -63,117 +31,114 @@ class ExternalApiService {
     if (error.response) {
       // Server responded with error status
       const { status, data } = error.response
-      return new ErrorResponse(
-        data?.message || `External API error: ${status}`,
-        status,
-        data?.code || "EXTERNAL_API_ERROR",
-        data,
+      const redirected = status >= 300 && status < 400
+      const mappedError = new ErrorResponse(
+        redirected
+          ? "External API redirected the HTTP request; the configured HTTP endpoint must remain reachable without HTTPS redirection."
+          : data?.message || `External API error: ${status}`,
+        redirected ? 502 : status,
+        redirected ? "EXTERNAL_API_REDIRECT" : data?.code || "EXTERNAL_API_ERROR",
+        redirected ? { upstreamStatus: status } : data,
       )
+      mappedError.retryable = status === 429 || status >= 500
+      return mappedError
     } else if (error.request) {
       // Request was made but no response received
-      return new ErrorResponse("External API is not responding", 503, "SERVICE_UNAVAILABLE")
+      const code = error.code || ""
+      const tlsFailure = ["CERT_HAS_EXPIRED", "ERR_TLS_CERT_ALTNAME_INVALID", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"].includes(code)
+      const mappedError = new ErrorResponse(
+        tlsFailure ? "External API TLS certificate validation failed." : "External API is not responding.",
+        tlsFailure ? 502 : 503,
+        tlsFailure ? "EXTERNAL_API_TLS_ERROR" : "SERVICE_UNAVAILABLE",
+      )
+      mappedError.causeCode = code || undefined
+      mappedError.retryable = !tlsFailure && ["ECONNRESET", "ECONNABORTED", "ETIMEDOUT", "EAI_AGAIN", "ENETUNREACH"].includes(code)
+      return mappedError
     } else {
       // Something else happened
-      return new ErrorResponse("Failed to connect to external API", 500, "CONNECTION_ERROR")
+      const mappedError = new ErrorResponse("Failed to connect to external API", 500, "CONNECTION_ERROR")
+      mappedError.retryable = false
+      mappedError.causeCode = error.code || undefined
+      return mappedError
     }
   }
 
   // Fetch device status from external API
   async getDeviceStatus(devices = []) {
-    try {
-      if (devices.length === 0) {
-        throw new ErrorResponse("The 'devices' parameter is required for this API endpoint.", 400, "MISSING_PARAMETER")
-      }
+    if (devices.length === 0) {
+      throw new ErrorResponse("The 'devices' parameter is required for this API endpoint.", 400, "MISSING_PARAMETER")
+    }
 
-      const deviceQuery = devices.join(",")
-      const params = { devices: deviceQuery }
+    const params = { devices: devices.join(",") }
 
-      const response = await this.apiClient.get("/status", { params })
+    const response = await this.apiClient.get("/status", { params })
 
-      return {
-        success: true,
-        data: response.data,
-        timestamp: new Date().toISOString(),
-      }
-    } catch (error) {
-      throw error
+    return {
+      success: true,
+      data: response.data,
+      timestamp: new Date().toISOString(),
     }
   }
 
   // Fetch analytics data from external API
   async getAnalyticsData(options = {}) {
-    try {
-      const { startDate, period = "MONTHLY", deviceType = "Level1", deviceNumber } = options
+    const { startDate, period = "MONTHLY", deviceType = "Level1", deviceNumber } = options
 
-      const params = {
-        period,
-        deviceType,
-      }
+    const params = { period, deviceType }
 
-      if (startDate) params.startDate = startDate
-      // Keep the app-facing name consistent; the upstream analytics API calls it deviceNo.
-      if (deviceNumber) params.deviceNo = deviceNumber
+    if (startDate) params.startDate = startDate
+    if (deviceNumber) params.deviceNo = deviceNumber
 
-      const response = await this.apiClient.get("/analytic-data", { params })
+    const response = await this.apiClient.get("/analytic-data", { params })
 
-      return {
-        success: true,
-        data: response.data,
-        timestamp: new Date().toISOString(),
-      }
-    } catch (error) {
-      throw error
+    return {
+      success: true,
+      data: response.data,
+      timestamp: new Date().toISOString(),
     }
   }
 
   // Fetch raw sensor data from external API
   async getSensorData(options = {}) {
-    try {
-      const { page = 0, size = 10 } = options
-      const params = { page, size }
+    const { page = 0, size = 10 } = options
+    const params = { page, size }
 
-      const response = await this.apiClient.get("/sensor-data", { params })
+    const response = await this.apiClient.get("/sensor-data", { params })
 
-      return {
-        success: true,
-        data: response.data,
-        pagination: {
-          page,
-          size,
-          total: response.data?.totalElements || 0,
-          totalPages: response.data?.totalPages,
-          numberOfElements: response.data?.numberOfElements,
-        },
-        timestamp: new Date().toISOString(),
-      }
-    } catch (error) {
-      throw error
+    return {
+      success: true,
+      data: response.data,
+      pagination: {
+        page,
+        size,
+        total: response.data?.totalElements || 0,
+        totalPages: response.data?.totalPages,
+        numberOfElements: response.data?.numberOfElements,
+      },
+      timestamp: new Date().toISOString(),
     }
   }
 
   // Generic method for custom API calls
   async makeRequest(endpoint, method = "GET", data = null, params = {}) {
-    try {
-      const config = {
-        method: method.toLowerCase(),
-        url: endpoint,
-        params,
-      }
+    const normalizedMethod = method.toLowerCase()
+    const config = {
+      method: normalizedMethod,
+      url: endpoint,
+      params,
+    }
 
-      if (data && ["post", "put", "patch"].includes(method.toLowerCase())) {
-        config.data = data
-      }
+    if (data && ["post", "put", "patch"].includes(normalizedMethod)) {
+      config.data = data
+    }
 
-      const response = await this.apiClient(config)
+    const response = await this.apiClient(config)
 
-      return {
-        success: true,
-        data: response.data,
-        status: response.status,
-        timestamp: new Date().toISOString(),
-      }
-    } catch (error) {
-      throw error
+    return {
+      success: true,
+      data: response.data,
+      status: response.status,
+      timestamp: new Date().toISOString(),
     }
   }
 }

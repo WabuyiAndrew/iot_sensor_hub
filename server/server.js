@@ -25,6 +25,7 @@ const volumeHistoryRoutes = require("./routes/volumeHistoryRoutes")
 const alertRoutes = require("./routes/alertRoutes")
 const alertThresholdRoutes = require("./routes/alertThresholdRoutes")
 const proxyRoutes = require("./routes/proxyRoutes")
+const contactRoutes = require("./routes/contactRoutes")
 const { userAuthMiddleware, authorizeRoles } = require("./middleware/AuthMiddleware")
 
 // Import models
@@ -208,6 +209,8 @@ app.use("/api/ingest", createRateLimit(60 * 1000, 1000, "Too many device reading
 app.use("/api/users/login", createRateLimit(15 * 60 * 1000, 10, "Too many login attempts", { skipSuccessfulRequests: true }))
 app.use("/api/users/forgot-password", createRateLimit(15 * 60 * 1000, 5, "Too many password reset requests"))
 app.use("/api/users/reset-password", createRateLimit(15 * 60 * 1000, 10, "Too many password reset attempts"))
+app.use("/api/contact", createRateLimit(15 * 60 * 1000, 5, "Too many contact requests"))
+app.use("/api/contact", contactRoutes)
 app.use("/api/users/profile", createRateLimit(60 * 1000, 60, "Too many profile requests"))
 app.use("/api/proxy", createRateLimit(60 * 1000, 100, "Too many proxy requests"))
 app.use("/api/", createRateLimit(15 * 60 * 1000, 1200, "Too many API requests"))
@@ -249,10 +252,7 @@ mongoose.plugin((schema) => {
 
 // Robust database optimization function
 const optimizeDatabase = async () => {
-  if (optimizationCompleted) {
-    console.log("ℹ️ [Database] Optimization already completed, skipping...".cyan)
-    return
-  }
+  if (optimizationCompleted) return
 
   try {
     console.log("🔧 [Database] Starting optimization...".blue)
@@ -283,12 +283,11 @@ const optimizeDatabase = async () => {
     const createIndexSafely = async (collection, indexSpec, options = {}) => {
       try {
         await db.collection(collection).createIndex(indexSpec, { ...options, background: true })
-        console.log(`✅ [Index] Created on ${collection}:`, JSON.stringify(indexSpec))
       } catch (error) {
         if (error.code === 86 || error.code === 11000) {
-          console.log(`ℹ️ [Index] Already exists on ${collection}:`, JSON.stringify(indexSpec))
+          return
         } else {
-          console.warn(`⚠️ [Index] Failed on ${collection}: ${error.message}`)
+          logger.warn("Database index could not be created", { collection, error: error.message })
         }
       }
     }
@@ -312,7 +311,6 @@ const optimizeDatabase = async () => {
     console.log("✅ [Database] Critical indexes created successfully".green)
   } catch (error) {
     logger.error('Database optimization failed', { error: error.message })
-    console.error("❌ [Database] Optimization failed:", error.message)
     // Don't throw - let the app continue without optimization
   }
 }
@@ -345,12 +343,8 @@ const connectWithRetry = async () => {
       throw new Error('MongoDB URI not provided in environment variables')
     }
 
-    console.log(`🔄 [Database] Connection attempt ${connectionAttempts}`.blue)
-    console.log(`🔗 [Database] Connecting to MongoDB...`.blue)
-
     // Close existing connection cleanly
     if (mongoose.connection.readyState !== 0) {
-      console.log("🔄 [Database] Closing existing connection...".yellow)
       await mongoose.connection.close()
       await new Promise(resolve => setTimeout(resolve, 1000)) // Wait for cleanup
     }
@@ -376,22 +370,6 @@ const connectWithRetry = async () => {
     isConnecting = false
     connectionAttempts = 0
     
-    console.log("🚀 [Database] Connected successfully!".green.bold)
-
-    // Register models
-    console.log("🔧 [Database] Registering models...".blue)
-    const models = [
-      require("./models/user"),
-      require("./models/Device"), 
-      require("./models/tankType"),
-      require("./models/SensorData"),
-      require("./models/TankVolumeHistory"),
-      require("./models/Blog"),
-      require("./models/Alert"),
-      require("./models/Analytics")
-    ]
-    
-    console.log("✅ [Database] Models registered successfully".green)
 
     // Optimize database after stable connection
     setTimeout(async () => {
@@ -419,31 +397,17 @@ const connectWithRetry = async () => {
     isConnecting = false
     
     logger.error('MongoDB connection failed', { error: err.message, attempt: connectionAttempts })
-    console.error(`❌ [Database] Connection failed: ${err.message}`.red)
-
-    // Enhanced error handling with specific suggestions
-    if (err.message.includes("ECONNREFUSED") || err.message.includes("querySrv ECONNREFUSED")) {
-      console.log("💡 [Database] Network connection issue detected".yellow)
-      console.log("   - Check your internet connection".yellow)
-      console.log("   - Verify MongoDB Atlas cluster is running".yellow)
-      console.log("   - Check if your IP is whitelisted in Atlas".yellow)
-    } else if (err.message.includes("authentication failed")) {
-      console.log("💡 [Database] Authentication failed - check credentials".yellow)
-    } else if (err.message.includes("getaddrinfo") || err.message.includes("ENOTFOUND")) {
-      console.log("💡 [Database] DNS resolution failed - check MongoDB URI".yellow)
-    }
 
     if (connectionAttempts < maxRetries) {
       const retryDelay = Math.min(10000 * connectionAttempts, 30000) // Progressive backoff
-      console.log(`🔄 [Database] Retrying in ${retryDelay / 1000}s... (${connectionAttempts}/${maxRetries})`.yellow)
+      logger.warn("Retrying MongoDB connection", { retryDelayMs: retryDelay, attempt: connectionAttempts, maxRetries })
       setTimeout(() => {
         if (!isDatabaseConnected) {
           connectWithRetry()
         }
       }, retryDelay)
     } else {
-      console.error("❌ [Database] Max retries reached. Server will continue without database.".red)
-      console.log("💡 [Database] The server will remain available for health checks".yellow)
+      logger.error("MongoDB retry limit reached; server remains available for health checks", { maxRetries })
       connectionAttempts = 0 // Reset for future attempts
     }
   }
@@ -451,23 +415,15 @@ const connectWithRetry = async () => {
 
 // Initialize scheduler with proper error handling
 const initializeScheduler = () => {
-  if (isSchedulerInitialized) {
-    console.log('ℹ️ [Scheduler] Already initialized'.cyan)
-    return
-  }
+  if (isSchedulerInitialized) return
 
   try {
     if (schedulerFunctions && typeof schedulerFunctions.startIngestionScheduler === 'function') {
-      console.log('🚀 [Scheduler] Starting...'.blue)
       schedulerFunctions.startIngestionScheduler()
       isSchedulerInitialized = true
-      console.log('✅ [Scheduler] Started successfully'.green)
-    } else {
-      console.warn('⚠️ [Scheduler] Functions not available'.yellow)
     }
   } catch (schedulerError) {
     logger.error('Failed to initialize scheduler', { error: schedulerError.message })
-    console.error('❌ [Scheduler] Failed to start:', schedulerError.message)
   }
 }
 
@@ -476,13 +432,11 @@ mongoose.connection.on("connected", () => {
   if (!isDatabaseConnected) {
     isDatabaseConnected = true
     logger.info('Mongoose connected to MongoDB')
-    console.log("🟢 [Database] Connected".green)
   }
 })
 
 mongoose.connection.on("error", (err) => {
   logger.error('Mongoose connection error', { error: err.message })
-  console.error("❌ [Database] Error:", err.message.red)
   // Don't change connection state on error - let reconnection logic handle it
 })
 
@@ -491,11 +445,9 @@ mongoose.connection.on("disconnected", () => {
     isDatabaseConnected = false
     changeStreamsActive = false
     logger.warn('Mongoose disconnected from MongoDB')
-    console.log("🔴 [Database] Disconnected".red)
     
     // Only attempt reconnection if not already connecting
     if (!isConnecting) {
-      console.log("🔄 [Database] Scheduling reconnection...".yellow)
       setTimeout(() => {
         if (!isDatabaseConnected && !isConnecting) {
           connectWithRetry()
@@ -509,7 +461,6 @@ mongoose.connection.on("reconnected", () => {
   if (!isDatabaseConnected) {
     isDatabaseConnected = true
     logger.info('Mongoose reconnected to MongoDB')
-    console.log("🟢 [Database] Reconnected".green)
     
     // Restart change streams after reconnection
     setTimeout(() => {
@@ -562,7 +513,11 @@ app.use(
 
 app.use(cookieParser())
 
-// Enhanced Morgan logging
+const SLOW_HTTP_REQUEST_THRESHOLD_MS = 5000
+const SLOW_HTTP_REQUEST_LOG_COOLDOWN_MS = 5 * 60 * 1000
+const slowHttpRequestLogTimes = new Map()
+
+// Log failed requests in the error middleware and summarize only severe latency here.
 app.use(
   morgan(
     (tokens, req, res) => {
@@ -571,26 +526,24 @@ app.use(
       
       const logData = {
         method: tokens.method(req, res),
-        url: req.originalUrl.split("?")[0],
+        url: req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path,
         status: tokens.status(req, res),
         contentLength: tokens.res(req, res, 'content-length'),
         responseTime: tokens['response-time'](req, res),
         ip: req.ip,
         requestId
       }
-      
-      logger.info('HTTP Request', logData)
-      return [
-        `[${requestId}]`,
-        tokens.method(req, res),
-        req.originalUrl.split("?")[0],
-        tokens.status(req, res),
-        tokens.res(req, res, "content-length"),
-        "-",
-        tokens["response-time"](req, res),
-        "ms",
-        `(${req.ip})`,
-      ].join(" ")
+      const status = Number(logData.status)
+      const responseTime = Number(logData.responseTime)
+      if (status >= 400 || responseTime < SLOW_HTTP_REQUEST_THRESHOLD_MS) return undefined
+
+      const routeKey = `${logData.method}:${logData.url}`
+      const lastLoggedAt = slowHttpRequestLogTimes.get(routeKey) || 0
+      if (Date.now() - lastLoggedAt < SLOW_HTTP_REQUEST_LOG_COOLDOWN_MS) return undefined
+      slowHttpRequestLogTimes.set(routeKey, Date.now())
+
+      logger.warn("Slow HTTP request", logData)
+      return undefined
     },
     {
       skip: (req, res) => process.env.NODE_ENV === "test" || req.url === "/health",
@@ -602,8 +555,8 @@ app.use(
 app.use(
   queryOptimizationMiddleware({
     enableProfiling: process.env.NODE_ENV === "development",
-    slowQueryThreshold: 1000,
-    logSlowQueries: true,
+    slowQueryThreshold: SLOW_HTTP_REQUEST_THRESHOLD_MS,
+    logSlowQueries: false,
   }),
 )
 app.use(addQueryHints)
@@ -820,7 +773,6 @@ app.post("/api/scheduler/generate-summary", userAuthMiddleware, authorizeRoles("
   }
 })
 
-console.log("✅ All routes mounted successfully".green.bold)
 
 // Root endpoint with enhanced information
 app.get("/", (req, res) => {
@@ -931,17 +883,6 @@ const server = app.listen(PORT, () => {
   
   isServerReady = true
   
-  console.log(`🚀 Server running in ${process.env.NODE_ENV || "development"} mode on port ${PORT}`.yellow.bold)
-  console.log(`📡 Health check: http://localhost:${PORT}/health`.cyan)
-  console.log(`📚 API docs: http://localhost:${PORT}/api`.cyan)
-  console.log(`⚡ WebSocket: ws://localhost:${PORT}`.magenta)
-  console.log(`🔗 Proxy endpoints: http://localhost:${PORT}/api/proxy`.magenta)
-  console.log(`📊 Analytics endpoints: http://localhost:${PORT}/api/sensor/analytic-data`.magenta)
-  console.log(`🔧 Scheduler endpoints: http://localhost:${PORT}/api/scheduler/*`.magenta)
-  console.log(`🛢️ Tank volume monitoring: ACTIVE`.green.bold)
-  if (process.env.NODE_ENV === "development") {
-    console.log(`🔧 Rate limiting is DISABLED for development`.yellow)
-  }
 })
 
 // Optimized WebSocket server with better connection management
@@ -988,8 +929,7 @@ wss.on("connection", (ws, req) => {
   const clientId = Math.random().toString(36).substring(7)
   const clientIP = req.socket.remoteAddress
 
-  logger.info('New WebSocket connection', { clientId, clientIP })
-  console.log(`🔌 New WebSocket connection: ${clientId} from ${clientIP}`.cyan)
+  logger.debug('New WebSocket connection', { clientId, clientIP })
 
   ws.on("message", async (message) => {
     try {
@@ -1181,15 +1121,13 @@ wss.on("connection", (ws, req) => {
     clearTimeout(authTimeout)
     const clientInfo = authenticatedClients.get(ws)
     if (clientInfo) {
-      logger.info('WebSocket client disconnected', { clientId, userId: clientInfo.userId })
-      console.log(`👋 [${clientId}] Client disconnected: ${clientInfo.username}`.yellow)
+      logger.debug('WebSocket client disconnected', { clientId, userId: clientInfo.userId })
       authenticatedClients.delete(ws)
     }
   })
 
   ws.on("error", (error) => {
     logger.error('WebSocket error', { clientId, error: error.message })
-    console.error(`❌ WebSocket error for client ${clientId}:`, error.message)
     clearTimeout(authTimeout)
     authenticatedClients.delete(ws)
   })
@@ -1198,18 +1136,14 @@ wss.on("connection", (ws, req) => {
 // Enhanced change streams with better error handling
 const setupChangeStreams = () => {
   if (changeStreamsActive) {
-    console.log("ℹ️ [Change Streams] Already active".cyan)
     return
   }
 
   if (!isDatabaseConnected || mongoose.connection.readyState !== 1) {
-    console.log("⚠️ [Change Streams] Database not ready, delaying...".yellow)
     setTimeout(setupChangeStreams, 10000)
     return
   }
 
-  console.log("🔄 [Change Streams] Setting up...".blue)
-  
   try {
     const sensorDataChangeStream = SensorData.watch([{ $match: { operationType: "insert" } }], { 
       fullDocument: "updateLookup", 
@@ -1232,7 +1166,6 @@ const setupChangeStreams = () => {
         // Historical backfill rows are stored for charts, but they must not be
         // replayed to live clients or treated as newly arrived device readings.
         if (newSensorData.source !== "native_device" && device.lastSeen && new Date(newSensorData.timestamp) < new Date(device.lastSeen)) return
-        console.log(`📊 [Change Stream] New sensor data: ${newSensorData.deviceId}`)
         
         const enrichedData = {
           ...newSensorData,
@@ -1261,23 +1194,20 @@ const setupChangeStreams = () => {
           try {
             const volumeResult = await processTankVolumeReading(device.tankType, rawLevelReading, newSensorData, device)
             if (volumeResult && volumeResult.success) {
-              console.log(`✅ [Tank] Volume processed: ${volumeResult.volumeLiters.toFixed(2)}L`)
               broadcastTankVolumeUpdate(volumeResult)
             }
           } catch (volumeError) {
-            console.error(`❌ [Tank] Volume processing error: ${volumeError.message}`)
+            logger.warn("Tank volume could not be updated from sensor reading", { error: volumeError.message })
           }
         }
       } catch (error) {
         logger.error('Error processing change event', { error: error.message })
-        console.error("❌ [Change Stream] Processing error:", error.message)
       }
     })
 
     sensorDataChangeStream.on("error", (error) => {
       changeStreamsActive = false
       logger.error('Change stream error', { error: error.message })
-      console.error("❌ [Change Stream] Error:", error.message)
       
       // Retry setup after delay
       setTimeout(() => {
@@ -1289,7 +1219,7 @@ const setupChangeStreams = () => {
     
     sensorDataChangeStream.on("close", () => {
       changeStreamsActive = false
-      console.warn("🔴 [Change Streams] Closed")
+      logger.warn('MongoDB change stream closed')
       
       // Retry setup if database is still connected
       setTimeout(() => {
@@ -1300,11 +1230,9 @@ const setupChangeStreams = () => {
     })
     
     changeStreamsActive = true
-    console.log("✅ [Change Streams] Active".green)
   } catch (error) {
     changeStreamsActive = false
     logger.error('Failed to set up Change Streams', { error: error.message })
-    console.error("❌ [Change Streams] Setup failed:", error.message)
     setTimeout(setupChangeStreams, 30000)
   }
 }

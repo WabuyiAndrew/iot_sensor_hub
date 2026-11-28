@@ -338,7 +338,7 @@ export const WebSocketProvider = ({ children }) => {
           if (deviceId) {
             persistentDataRef.current.sensorData.set(deviceId, {
               ...message.data,
-              timestamp: message.timestamp || new Date().toISOString(),
+              timestamp: message.data.timestamp || message.timestamp || null,
               receivedAt: Date.now(),
             })
             persistentDataRef.current.lastUpdated.set(`sensor_${deviceId}`, Date.now())
@@ -372,7 +372,7 @@ export const WebSocketProvider = ({ children }) => {
             // Update persistent data cache
             persistentDataRef.current.sensorData.set(deviceId, {
               ...message.data,
-              timestamp: message.timestamp || new Date().toISOString(),
+              timestamp: message.data.timestamp || message.timestamp || null,
               receivedAt: Date.now(),
             })
             persistentDataRef.current.lastUpdated.set(`sensor_${deviceId}`, Date.now())
@@ -397,7 +397,7 @@ export const WebSocketProvider = ({ children }) => {
           if (tankId) {
             persistentDataRef.current.tankVolumes.set(tankId, {
               ...message.data,
-              timestamp: message.timestamp || new Date().toISOString(),
+              timestamp: message.data.timestamp || message.timestamp || null,
               receivedAt: Date.now(),
             })
             persistentDataRef.current.lastUpdated.set(`tank_${tankId}`, Date.now())
@@ -409,7 +409,7 @@ export const WebSocketProvider = ({ children }) => {
           if (deviceId) {
             persistentDataRef.current.deviceStatuses.set(deviceId, {
               ...message.data,
-              timestamp: message.timestamp || new Date().toISOString(),
+              timestamp: message.data.timestamp || message.timestamp || null,
               receivedAt: Date.now(),
             })
             persistentDataRef.current.lastUpdated.set(`status_${deviceId}`, Date.now())

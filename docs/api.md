@@ -19,9 +19,12 @@ Browser login uses a secure HttpOnly cookie and `withCredentials`; do not copy s
 | `/api/alerts` | Alert queries and management |
 | `/api/thresholds` | Alert threshold management |
 | `/api/blog` | Public article list/detail and content administration |
+| `/api/contact` | Public, rate-limited landing-page contact form |
 | `/api/proxy` | Proxied status and sensor service queries |
 
 The precise route methods, authorization middleware, validation, and response shapes are defined in `server/routes/` and `server/controllers/`. Treat those files as authoritative. Before publishing a formal OpenAPI contract, enumerate all mounted routes and verify schemas against controller behavior; this document intentionally does not guess at undocumented payloads.
+
+`POST /api/contact` accepts `{ "name", "email", "subject", "message" }`. It returns success only after the configured provider accepts the email. Configure `CONTACT_RECIPIENT_EMAIL` and Resend credentials in production; SMTP is available as a local development fallback.
 
 ## Native device ingestion
 

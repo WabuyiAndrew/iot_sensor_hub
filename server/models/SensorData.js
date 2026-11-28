@@ -134,85 +134,58 @@ if (mongoose.models.SensorData) {
   // --- END OF SUGGESTION ---
 
   // Post-Save Middleware to trigger volume processing
-  sensorDataSchema.post("save", async (doc, next) => {
-    const requestId = `post-save-trigger-${Date.now()}`
-    console.log(`\n[${requestId}] 🚀 Starting post-save processing for new sensor data`)
+  sensorDataSchema.post("save", async (doc) => {
+    try {
+      const Device = mongoose.model("Device")
+      let Tank
+      try {
+        Tank = mongoose.model("Tank")
+      } catch {
+        return
+      }
 
-    try {
-      const Device = mongoose.model("Device")
+      const device = await Device.findById(doc.deviceId)
+      if (!device) {
+        console.warn("[SensorData] Device reference missing during post-save processing", {
+          sensorDataId: String(doc._id),
+        })
+        return
+      }
 
-      let Tank
-      try {
-        Tank = mongoose.model("Tank")
-      } catch (error) {
-        console.log(`[${requestId}] ⚠️ Tank model not registered. Skipping volume calculation.`)
-        return next()
-      }
+      const tank = await Tank.findOne({ device: device._id })
+      if (!tank) return
 
-      console.log(`[${requestId}] 🔍 Finding associated device and tank...`)
-      const device = await Device.findById(doc.deviceId)
-      if (!device) {
-        console.error(`[${requestId}] ❌ Device not found for sensor data record: ${doc._id}`)
-        return next()
-      }
+      const volumeService = require("../services/volumeCalculationService")
+      const volumeResult = volumeService.calculateVolumeFromReading(doc, tank)
 
-      const tank = await Tank.findOne({ device: device._id })
-      if (!tank) {
-        console.log(`[${requestId}] ⚠️ No tank found for device ${device.serialNumber}. Skipping volume calculation.`)
-        return next()
-      }
-      console.log(`[${requestId}] ✅ Found device and tank`)
+      if (volumeResult.success) {
+        await Tank.findByIdAndUpdate(tank._id, {
+          $set: {
+            currentVolume: volumeResult.volume,
+            currentLevel: volumeResult.level,
+            lastReadingAt: doc.timestamp || doc.createdAt,
+          },
+          $inc: { readingCount: 1 },
+        })
+      }
 
-      // This is a placeholder for the actual volume calculation logic.
-      // You would call a service here to process the raw sensor data and
-      // calculate the tank volume.
-      console.log(`[${requestId}] ⚙️ Calling volume processing service...`)
-
-      let volumeService
-      try {
-        volumeService = require("../services/volumeCalculationService")
-      } catch (error) {
-        console.log(`[${requestId}] ⚠️ Volume calculation service not found. Skipping volume calculation.`)
-        return next()
-      }
-
-      const volumeResult = volumeService.calculateVolumeFromReading(doc, tank)
-      console.log(`[${requestId}] ✅ Volume processing service returned:`, volumeResult)
-
-      // Update the tank document with the latest volume and level
-      if (volumeResult.success) {
-        const lastReadingTimestamp = doc.timestamp || doc.createdAt
-        await Tank.findByIdAndUpdate(tank._id, {
-          $set: {
-            currentVolume: volumeResult.volume,
-            currentLevel: volumeResult.level,
-            lastReadingAt: lastReadingTimestamp,
-          },
-          $inc: { readingCount: 1 },
-        })
-        console.log(`[${requestId}] ✅ Tank ${tank._id} updated with new volume and level`)
-      }
-
-      // Mark sensor data as processed regardless of volume calculation success
-      await mongoose.model("SensorData").findByIdAndUpdate(doc._id, {
-        $set: {
-          processed: true,
-          "processingInfo.calculationMethod": volumeResult.calculationMethod || tank.shape,
-          "processingInfo.sensorType": device.type,
-          "processingInfo.processedAt": new Date(),
-          "processingInfo.validationPassed": volumeResult.success,
-          "processingInfo.error": volumeResult.message,
-        },
-      })
-      console.log(`[${requestId}] ✅ SensorData marked as processed`)
-    } catch (error) {
-      console.error(`[${requestId}] ❌ Error in post-save volume processing:`, error)
-      console.error(`[${requestId}] ❌ Stack trace:`, error.stack)
-    }
-
-    console.log(`[${requestId}] 🏁 Post-save processing completed\n`)
-  })
-
+      await mongoose.model("SensorData").findByIdAndUpdate(doc._id, {
+        $set: {
+          processed: true,
+          "processingInfo.calculationMethod": volumeResult.calculationMethod || tank.shape,
+          "processingInfo.sensorType": device.type,
+          "processingInfo.processedAt": new Date(),
+          "processingInfo.validationPassed": volumeResult.success,
+          "processingInfo.error": volumeResult.message,
+        },
+      })
+    } catch (error) {
+      console.error("[SensorData] Post-save processing failed", {
+        sensorDataId: String(doc._id),
+        error: error.message,
+      })
+    }
+  })
   // Post-Save Error Middleware
   sensorDataSchema.post("save", (error, doc, next) => {
     if (error.name === "ValidationError") {

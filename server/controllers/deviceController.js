@@ -422,8 +422,6 @@ const getLatestSensorDataForDevice = asyncHandler(async (req, res, next) => {
       return next(new ErrorResponse("Serial number is required", 400));
     }
 
-    console.log(`Fetching latest sensor data for device: ${serialNumber}, type: ${deviceType}`);
-
     // Find the device by serial number
     const device = await Device.findOne({ serialNumber });
     if (!device) {

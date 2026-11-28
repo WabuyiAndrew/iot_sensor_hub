@@ -6,57 +6,8 @@ const { createSecretToken } = require("../middleware/AuthMiddleware") // Ensure 
 const { ErrorResponse } = require("../utils/errorResponse") // Ensure this path is correct
 const mongoose = require("mongoose") // Import mongoose to use ObjectId.isValid
 const crypto = require("crypto")
-const nodemailer = require("nodemailer")
-const asyncHandler = require("../middleware/asyncHandler"); // Import asyncHandler
-
-// Email transporter configuration
-const createEmailTransporter = () => {
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST || "smtp.gmail.com",
-    port: process.env.SMTP_PORT || 587,
-    secure: false,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  })
-}
-
-const sendPlatformEmail = async ({ to, subject, html }) => {
-  if (process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL) {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 10000)
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: process.env.RESEND_FROM_EMAIL, to: [to], subject, html }),
-        signal: controller.signal,
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        const emailError = new Error("Resend rejected the email request")
-        emailError.status = response.status
-        emailError.providerCode = typeof result.name === "string" ? result.name : "PROVIDER_REJECTED"
-        emailError.providerMessage = typeof result.message === "string" ? result.message.slice(0, 500) : null
-        throw emailError
-      }
-      return { id: result.id || null }
-    } finally {
-      clearTimeout(timeout)
-    }
-  }
-  if (process.env.NODE_ENV === "production") {
-    const configError = new Error("Resend API key and verified sender are required in production")
-    configError.providerCode = "RESEND_NOT_CONFIGURED"
-    throw configError
-  }
-  return createEmailTransporter().sendMail({ from: `bonaa IoT Platform <${process.env.SMTP_USER}>`, to, subject, html })
-}
-
-const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (character) => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
-}[character]))
+const asyncHandler = require("../middleware/asyncHandler");
+const { sendPlatformEmail, escapeHtml } = require("../services/emailService")
 const passwordResetRequestMessage = "We received your request. If an account matches that address, reset instructions may arrive by email. Check your inbox and spam folder; contact your administrator if nothing arrives in a few minutes."
 const normalizeEmail = (value) => typeof value === "string" ? value.trim().toLowerCase() : ""
 
@@ -822,7 +773,6 @@ const getLoggedInUser = asyncHandler(async (req, res, next) => {
       return next(new ErrorResponse("User profile not found", 404))
     }
 
-    console.log(`[UserController] Profile fetched for: ${user.username} | Request ID: ${req.requestId}`)
 
     res.status(200).json({
       success: true,

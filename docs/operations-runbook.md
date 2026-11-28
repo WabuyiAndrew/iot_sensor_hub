@@ -51,7 +51,7 @@ This runbook covers the current Render-style deployment. Confirm actual service 
 2. For native devices, confirm the serial number, active registration, device key (or gateway key), HTTPS path, accepted HTTP response, `lastSeen`, and persisted `SensorData` row. For the TCP path, confirm the daemon can reach Express and the gateway key matches on both services.
 3. For external API devices, check backend logs for upstream timeout/certificate errors and check upstream provider status.
 4. Confirm the measurement timestamp and device assignment. Native devices are marked offline after the configured missed-reading interval (`NATIVE_DEVICE_OFFLINE_AFTER_SECONDS`, default 300 seconds).
-5. Do not use the current external API integration with sensitive production data until its TLS certificate validation issue is fixed.
+5. Do not use the current external API integration with sensitive production data while its configured endpoint uses plain HTTP.
 
 ### Password recovery mail is not delivered
 

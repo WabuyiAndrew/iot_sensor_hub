@@ -1,9 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import axios from "axios"
+import axiosInstance from "../lib/axiosInstance"
 import { useCookies } from "react-cookie"
-import moment from "moment"
 import {
   PlusCircle,
   Edit,
@@ -166,51 +165,6 @@ function DevicePage() {
     return () => observer.disconnect()
   }, [])
 
-  // const fetchDevices = useCallback(
-  //   async (search = "", type = "all", status = "all", sortByField = "createdAt", sortOrderField = "desc") => {
-  //     setLoading(true)
-  //     setError(null)
-  //     try {
-  //       const response = await axios.get(`${API_ORIGIN}/api/devices`, {
-  //         headers: {
-  //           Authorization: `Bearer ${cookies.token}`,
-  //         },
-  //         params: {
-  //           search,
-  //           type: type !== "all" ? deviceTypeMap[type] || type : undefined,
-  //           status: status !== "all" ? status : undefined,
-  //           sortBy: sortByField,
-  //           sortOrder: sortOrderField,
-  //         },
-  //       })
-
-  //       // Normalize status values from backend
-  //       const normalizedDevices = Array.isArray(response.data.data) 
-  //         ? response.data.data.map(device => ({
-  //             ...device,
-  //             status: normalizeStatus(device.status)
-  //           }))
-  //         : []
-
-  //       setDevices(normalizedDevices)
-  //       if (!loading || search || type !== "all" || status !== "all") {
-  //         toast.success(search ? "Devices filtered successfully!" : "Devices loaded successfully!")
-  //       }
-  //     } catch (err) {
-  //       console.error("Error fetching devices:", err.response?.data || err.message)
-  //       setError(
-  //         err.response?.data?.message ||
-  //           "Failed to load devices. Please ensure you are logged in and have permission, or check network.",
-  //       )
-  //       setDevices([])
-  //       toast.error("Failed to load devices.")
-  //     } finally {
-  //       setLoading(false)
-  //     }
-  //   },
-  //   [cookies.token],
-  // )
-
   const fetchDevices = useCallback(
     async (search = "", type = "all", status = "all", sortByField = "createdAt", sortOrderField = "desc") => {
       setLoading(true);
@@ -220,7 +174,7 @@ function DevicePage() {
       const endpoint = userRole === "admin" ? `${API_ORIGIN}/api/devices` : `${API_ORIGIN}/api/devices/my-devices`;
 
       try {
-        const response = await axios.get(endpoint, {
+        const response = await axiosInstance.get(endpoint, {
           headers: {
             Authorization: `Bearer ${cookies.token}`,
           },
@@ -406,7 +360,7 @@ function DevicePage() {
 
     setIsDeleting(true)
     try {
-      await axios.delete(`${API_ORIGIN}/api/devices/${deviceToDeleteId}`, {
+      await axiosInstance.delete(`${API_ORIGIN}/api/devices/${deviceToDeleteId}`, {
         headers: {
           Authorization: `Bearer ${cookies.token}`,
         },
@@ -468,14 +422,14 @@ function DevicePage() {
 
     try {
       if (currentDevice) {
-        await axios.put(`${API_ORIGIN}/api/devices/${currentDevice._id}`, dataToSend, {
+        await axiosInstance.put(`${API_ORIGIN}/api/devices/${currentDevice._id}`, dataToSend, {
           headers: {
             Authorization: `Bearer ${cookies.token}`,
           },
         })
         toast.success(`Device "${dataToSend.name}" updated successfully!`)
       } else {
-        const response = await axios.post(`${API_ORIGIN}/api/devices`, dataToSend, {
+        const response = await axiosInstance.post(`${API_ORIGIN}/api/devices`, dataToSend, {
           headers: {
             Authorization: `Bearer ${cookies.token}`,
           },
@@ -497,34 +451,6 @@ function DevicePage() {
       setIsSubmitting(false)
     }
   }
-
-  const fetchAnalyticsForDevice = useCallback(
-    async (device) => {
-      if (!device?.serialNumber || !cookies.token) return null
-      if (device.dataSource === "native") return null
-
-      try {
-        // Use the correct endpoint with query parameters
-        const response = await axios.get(`${API_ORIGIN}/api/sensor/analytic-data`, {
-          headers: { Authorization: `Bearer ${cookies.token}` },
-          params: {
-            deviceType: device.type || "unknown",
-            deviceNumber: device.serialNumber,
-            period: "DAILY",
-            startDate: moment().subtract(1, "day").format("YYYY-MM-DD"),
-          },
-        })
-
-        if (response.data.success && response.data.data) {
-          return response.data.data
-        }
-      } catch (error) {
-        console.error(`Error fetching analytics for device ${device.serialNumber}:`, error)
-      }
-      return null
-    },
-    [cookies.token],
-  )
 
   const filteredAndSortedDevices = (Array.isArray(devices) ? devices : [])
     .filter((device) => {
@@ -1127,7 +1053,7 @@ function DevicePage() {
                       type="button"
                       onClick={async () => {
                         try {
-                          const response = await axios.post(`${API_ORIGIN}/api/devices/${currentDevice._id}/ingest-key`, {}, {
+                          const response = await axiosInstance.post(`${API_ORIGIN}/api/devices/${currentDevice._id}/ingest-key`, {}, {
                             headers: { Authorization: `Bearer ${cookies.token}` },
                           })
                           setProvisionedCredential({ serialNumber: currentDevice.serialNumber, key: response.data.ingestKey })

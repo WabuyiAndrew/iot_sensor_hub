@@ -15,7 +15,7 @@ These controls reduce risk but do not prove all API paths are secure. Exact depl
 
 ## Production-blocking issues
 
-1. **Upstream TLS validation is disabled.** `server/services/externalApiService.js` calls a hard-coded external API IP and configures HTTPS with `rejectUnauthorized: false`. This permits an intermediary to impersonate the upstream service. Replace this with a configured hostname and standard certificate validation, then verify invalid certificates fail closed. Do not send sensitive production data through this client until fixed.
+1. **The configured upstream uses unencrypted HTTP.** `EXTERNAL_API_BASE_URL` defaults to the documented plain HTTP endpoint. The adapter does not follow redirects, so an HTTP-to-HTTPS redirect is reported as an upstream configuration error instead of being followed into a TLS failure. Traffic to the documented endpoint can be observed or modified in transit. Do not send sensitive production data through this integration; use a provider endpoint with valid HTTPS before production use.
 2. **Public diagnostics need tightening.** `/health`, `/api/proxy/health`, `/api/sensor/health`, and `/api/devices/status` are public. `/health` returns runtime, memory, database, scheduler, and WebSocket details and responds HTTP 200 even when its body reports degraded status. Minimize public data and provide an accurate health status to the host.
 3. **No idle session expiry exists.** Current absolute expiry is 24 hours or 30 days with Remember me. A hard refresh preserves the HttpOnly cookie. Choose and enforce a server-side idle policy.
 4. **Backend automated tests are absent.** `server/package.json` has a placeholder test command. Frontend compilation is not evidence that authorization, ingestion, or business logic is correct.
@@ -31,11 +31,11 @@ These controls reduce risk but do not prove all API paths are secure. Exact depl
 
 ## Readiness judgment
 
-**Not ready for production use with real or sensitive data until the upstream TLS validation issue is fixed and verified.** For a non-sensitive demo, the app has a useful MVP feature base and several meaningful controls. It is not ready for critical or broad public use: that also requires tested authorization boundaries, session idle policy, backups and restore drills, monitoring, dependency review, capacity testing, support ownership, and a release process.
+**Not ready for production use with real or sensitive data while the upstream integration uses plain HTTP.** For a non-sensitive demo, the app has a useful MVP feature base and several meaningful controls. It is not ready for critical or broad public use: that also requires tested authorization boundaries, session idle policy, backups and restore drills, monitoring, dependency review, capacity testing, support ownership, and a release process.
 
 ## Recommended release gates
 
-1. Fix and verify upstream certificate validation and remove hard-coded service endpoints.
+1. Move the upstream integration to a provider endpoint with valid HTTPS and configure it through `EXTERNAL_API_BASE_URL`.
 2. Reduce public diagnostics and make health status reflect unhealthy dependencies.
 3. Add integration tests for login, revocation, role/ownership boundaries, CSRF/CORS, device/tank flows, ingestion, and alert behavior.
 4. Implement an idle session timeout server-side and document its effect on Remember me and concurrent devices.

@@ -64,7 +64,7 @@ The frontend embeds `REACT_APP_BASE_URL` at build/start time. Restart the develo
 
 ## Production status
 
-The app is suitable for a non-sensitive demo while known limitations are addressed. **Do not use the external sensor API integration with real or sensitive production data until its TLS certificate validation issue is fixed and verified.** The [security readiness assessment](docs/security-and-readiness.md) documents this and other required production work.
+The app is suitable for a non-sensitive demo while known limitations are addressed. **The configured external sensor API uses plain HTTP, so do not send sensitive production data through that integration.** The [security readiness assessment](docs/security-and-readiness.md) documents this and other required production work.
 
 ## Branding and public assets
 

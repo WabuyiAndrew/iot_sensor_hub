@@ -10,7 +10,7 @@
 
 Create `server/.env` from `server/.env.example`. Set at least `NODE_ENV=development`, `PORT`, `MONGODB_URI`, and a long random `TOKEN_KEY`. The main server bootstrap connects with `MONGODB_URI`; a legacy helper under `server/config/` references `DB_URL`, so avoid relying on that helper without reconciling the variable name.
 
-Create `frontend/.env` from `frontend/.env.example` and set `REACT_APP_BASE_URL=http://localhost:5001` if the API listens on port 5001. The checked-in example currently points at that port; the backend example defaults to 5000, so align the two values before starting both services.
+Create `frontend/.env` from `frontend/.env.example`. Both examples now use port 5000 by default; if you change the backend `PORT`, update `REACT_APP_BASE_URL` to match.
 
 Never commit `.env` files, real credentials, database exports, or user data.
 
@@ -34,7 +34,9 @@ npm install
 npm start
 ```
 
-The frontend development server uses port 3002. The backend `.env.example` defaults to port 5000, while the frontend `.env.example` targets 5001. Set the backend `PORT` and frontend API origin to the same backend port before starting both services. The frontend requires the environment value at build/start time.
+The frontend development server uses port 3002. The backend and frontend API origin examples both target port 5000. The frontend requires the environment value at build/start time.
+
+Configure `EXTERNAL_API_BASE_URL` in `server/.env` for the upstream adapter. The example uses the documented HTTP endpoint. The landing-page contact form requires `CONTACT_RECIPIENT_EMAIL` and a configured Resend sender/key in production; local development can use the SMTP settings when available. It reports failure when mail delivery is not configured instead of claiming a message was sent.
 
 ## Build and quality checks
 
