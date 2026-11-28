@@ -23,7 +23,7 @@ import {
   TimeScale,
 } from 'chart.js';
 import 'chartjs-adapter-date-fns';
-import { format, parseISO, startOfDay, subDays, subWeeks, subHours, addDays, eachDayOfInterval, differenceInDays } from 'date-fns';
+import { format, parseISO, startOfDay, startOfMonth, subDays, addDays, eachDayOfInterval, differenceInDays } from 'date-fns';
 
 // Import enhanced components
 import EnhancedGauge from '../components/EnhancedGauge';
@@ -78,6 +78,48 @@ const NON_GRAPHABLE_PARAMETERS = [
 
 const DBM_NAMES = ["dbm", "dBm", "signalStrength", "signal_strength", "signal_rssi_dbm", "signal_dbm"];
 const RAW_RSSI_NAMES = ["rssi_raw", "signal_rssi_raw", "signal_rssi"];
+const PARAMETER_FIELD_ALIASES = {
+  atmosphericPressure: "atmospheric_pressure",
+  windSpeed: "wind_speed",
+  windDir: "wind_direction",
+  pm25: "pm2_5",
+  signalStrength: "signal_strength",
+  batteryLevel: "battery_level",
+  errorCode: "error_code",
+};
+
+const getMetricValue = (record, parameterName) => {
+  if (!record) return null;
+  const field = PARAMETER_FIELD_ALIASES[parameterName] || parameterName;
+  const value = record.values?.[field] ?? record.values?.[parameterName] ?? record[field] ?? record[parameterName] ?? record.data?.[field] ?? record.data?.[parameterName];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+};
+
+const getGaugeConfigForParameter = (device, parameterName, unit) => {
+  const definition = device?.parameters?.metricDefinitions?.[parameterName]
+    || device?.parameters?.metrics?.[parameterName]
+    || {};
+  const range = definition.displayRange || definition.range || definition.gauge || definition;
+  let min = Number.isFinite(Number(range.min)) ? Number(range.min) : null;
+  let max = Number.isFinite(Number(range.max)) ? Number(range.max) : null;
+
+  if (parameterName === "level" && max === null) {
+    const dimensions = device?.tankType?.dimensions;
+    const tankHeight = Number(dimensions?.totalHeight ?? dimensions?.height);
+    if (Number.isFinite(tankHeight) && tankHeight > 0) {
+      min = min ?? 0;
+      max = tankHeight;
+    }
+  }
+  if (["humidity", "batteryLevel"].includes(parameterName)) {
+    min = min ?? 0;
+    max = max ?? 100;
+  }
+
+  if (min === null || max === null || max <= min) return null;
+  const zones = Array.isArray(definition.zones) ? definition.zones : [];
+  return { min, max, unit: definition.unit || unit, zones };
+};
 
 const GAUGE_PARAMETERS_CONFIG = {
   ozone: {
@@ -256,7 +298,6 @@ const DeviceDetailsPage = () => {
   const { getDeviceSensorData, isConnected, connectionStatus } = wsContext || {};
   const [device, setDevice] = useState(null);
   const [currentSensorData, setCurrentSensorData] = useState({});
-  const [analyticsData, setAnalyticsData] = useState({});
   const [historicalRangeData, setHistoricalRangeData] = useState({});
   const [loading, setLoading] = useState(true);
   const [sensorDataLoading, setSensorDataLoading] = useState(false);
@@ -444,16 +485,15 @@ const DeviceDetailsPage = () => {
     console.log(`Loading ${selectedRange} readings for ${device.serialNumber}`);
     setSensorDataLoading(true);
     setHistoricalRangeData({});
-    setAnalyticsData({});
 
     try {
       const now = new Date();
       const rangeStart = selectedRange === "weekly"
-        ? subDays(now, 6)
+        ? startOfDay(subDays(now, 6))
         : selectedRange === "monthly"
-          ? new Date(now.getFullYear(), now.getMonth(), 1)
-          : now;
-      const groupBy = selectedRange === "monthly" ? "month" : selectedRange === "weekly" ? "week" : "day";
+          ? startOfMonth(now)
+          : startOfDay(now);
+      const groupBy = selectedRange === "daily" ? "hour" : "day";
       const from = format(rangeStart, "yyyy-MM-dd");
       const to = format(now, "yyyy-MM-dd");
       const requestKey = `${device.serialNumber}:${from}:${to}:${groupBy}`;
@@ -473,16 +513,14 @@ const DeviceDetailsPage = () => {
       }
       const response = await request;
 
-      if (response.data.success && response.data.data) {
+      if (response.data.success && Array.isArray(response.data.points)) {
         setHistoricalRangeData(response.data);
-        setAnalyticsData({});
       } else {
         setHistoricalRangeData({});
       }
     } catch (error) {
       console.error("Historical readings are temporarily unavailable:", error);
       setHistoricalRangeData({});
-      setAnalyticsData({});
       toast.error("Readings are temporarily unavailable. Please try again shortly.");
     } finally {
       setSensorDataLoading(false);
@@ -507,7 +545,6 @@ const DeviceDetailsPage = () => {
     console.log(`📅 Date range: ${customStartDate} to ${customEndDate}`);
     setSensorDataLoading(true);
     setHistoricalRangeData({});
-    setAnalyticsData({});
 
     try {
       // Calculate the difference in days to determine grouping
@@ -515,7 +552,7 @@ const DeviceDetailsPage = () => {
       const endDate = parseISO(format(customEndDate, 'yyyy-MM-dd'));
       const daysDiff = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
 
-      const groupBy = daysDiff <= 1 ? "day" : daysDiff <= 7 ? "week" : "month";
+      const groupBy = daysDiff <= 1 ? "hour" : daysDiff <= 366 ? "day" : "month";
 
       console.log(`📊 Using groupBy: ${groupBy} for ${daysDiff} days`);
 
@@ -540,9 +577,9 @@ const DeviceDetailsPage = () => {
 
       console.log(`✅ Historical range response for ${device.type}:`, response.data);
 
-      if (response.data.success && response.data.data) {
+      if (response.data.success && Array.isArray(response.data.points)) {
         // FIXED: Store the complete response data structure
-        setHistoricalRangeData({ ...response.data, groupBy });
+        setHistoricalRangeData({ ...response.data, groupBy: response.data.groupBy || groupBy });
         console.log(`✅ Historical range data loaded for ${device.type}:`, response.data);
       } else {
         setHistoricalRangeData({});
@@ -558,262 +595,29 @@ const DeviceDetailsPage = () => {
     }
   }, [cookies.token, device?.type, device?.serialNumber, customStartDate, customEndDate]);
 
-  // FIXED: Process analytics data for charts with proper timestamp generation based on custom dates
-  const processAnalyticsForCharts = useCallback(
-    (analyticsData, deviceType) => {
-      console.log(`🔄 processAnalyticsForCharts called with device type: ${deviceType}`, { analyticsData });
-
-      // Handle the external API format (arrays of data)
-      if (analyticsData && typeof analyticsData === "object" && !Array.isArray(analyticsData)) {
-        const relevantParams = getParametersForDeviceType(deviceType);
-        console.log(`📊 Relevant params for device type ${deviceType}:`, relevantParams);
-
-        // Check if we have external API format data (arrays)
-        const hasExternalApiFormat = relevantParams.some((param) => {
-          const externalParamName = getExternalApiParameterName(param);
-          return analyticsData[externalParamName] && Array.isArray(analyticsData[externalParamName]);
-        });
-
-        if (hasExternalApiFormat) {
-          console.log(`📊 Processing external API format data for ${deviceType}`);
-
-          // Get the first parameter to determine the length of data arrays
-          const firstParam = relevantParams.find((param) => {
-            const externalParamName = getExternalApiParameterName(param);
-            return analyticsData[externalParamName] && Array.isArray(analyticsData[externalParamName]);
-          });
-
-          if (!firstParam) {
-            console.log(`❌ No valid parameter arrays found in analytics data for ${deviceType}`);
-            return [];
-          }
-
-          const externalFirstParamName = getExternalApiParameterName(firstParam);
-          const dataLength = analyticsData[externalFirstParamName].length;
-          console.log(`📏 Data length determined from first param for ${deviceType}:`, dataLength);
-
-          // FIXED: Create proper timestamps based on the selected range and custom dates
-          const processedData = [];
-          for (let i = 0; i < dataLength; i++) {
-            let timestamp;
-
-            // FIXED: Use custom date range if available
-            if (customStartDate && customEndDate) {
-              // For custom date ranges, distribute timestamps evenly across the range
-              const startTimestamp = new Date(customStartDate).getTime();
-              const endTimestamp = new Date(customEndDate).getTime();
-              const timeStep = (endTimestamp - startTimestamp) / (dataLength - 1);
-              timestamp = new Date(startTimestamp + (timeStep * i)).toISOString();
-            } else {
-              // Fallback to relative timestamps based on selected range
-              if (selectedRange === "weekly") {
-                // Generate timestamps for each day of the week, starting from a week ago
-                const daysAgo = dataLength - 1 - i;
-                const date = subDays(startOfDay(new Date()), daysAgo);
-                timestamp = date.toISOString();
-              } else if (selectedRange === "monthly") {
-                const weeksAgo = dataLength - 1 - i;
-                const date = subWeeks(startOfDay(new Date()), weeksAgo);
-                timestamp = date.toISOString();
-              } else {
-                // Daily or default - use hours
-                const hoursAgo = dataLength - 1 - i;
-                const date = subHours(new Date(), hoursAgo);
-                timestamp = date.toISOString();
-              }
-            }
-
-            const processedPoint = {
-              timestamp: timestamp,
-            };
-
-            // Map each parameter from external API format to internal format
-            relevantParams.forEach((paramName) => {
-              const externalParamName = getExternalApiParameterName(paramName);
-              if (analyticsData[externalParamName] && Array.isArray(analyticsData[externalParamName])) {
-                const value = analyticsData[externalParamName][i];
-                // Include all values, even zeros for proper charting
-                if (value !== undefined && value !== null) {
-                  processedPoint[paramName] = value;
-                }
-              }
-            });
-
-            processedData.push(processedPoint);
-          }
-
-          console.log(`✅ Processed external API data for charts (${deviceType}):`, processedData);
-          return processedData;
-        }
-
-        // Handle direct object format (already processed)
-        console.log(`📊 Processing direct object format data for ${deviceType}`);
-        const processedData = [{
-          timestamp: new Date().toISOString(),
-          ...analyticsData
-        }];
-
-        return processedData;
-      }
-
-      // Handle legacy array format (if still used)
-      if (Array.isArray(analyticsData) && analyticsData.length > 0) {
-        console.log(`📊 Processing legacy array format data for ${deviceType}`);
-        return analyticsData.map((dataPoint) => ({
-          timestamp: dataPoint.timestamp || dataPoint.created_at || new Date().toISOString(),
-          ...dataPoint
-        }));
-      }
-
-      console.log(`❌ No valid data format found for ${deviceType}`);
-      return [];
-    },
-    [selectedRange, customStartDate, customEndDate],
-  );
-
   // FIXED: Process historical range data for charts with proper timestamp generation for custom date ranges
+  // Historical points use server-created UTC buckets. The client never estimates timestamps or fills missing metrics with zero.
   const processHistoricalRangeForCharts = useCallback((rangeDataResponse, paramName) => {
-    console.log(`📊 Processing historical range data for ${paramName}:`, rangeDataResponse);
+    if (!Array.isArray(rangeDataResponse?.points)) return [];
+    const metricName = PARAMETER_FIELD_ALIASES[paramName] || paramName;
 
-    if (Array.isArray(rangeDataResponse?.points)) {
-      return rangeDataResponse.points
-        .filter((point) => point.value !== null && point.value !== undefined && Number.isFinite(Number(point.value)))
-        .map((point) => ({
-          timestamp: point.timestamp,
-          value: Number(point.value),
-          displayTimestamp: format(new Date(point.timestamp), "MMM d, HH:mm"),
-        }));
-    }
-
-    // Handle the external API array format
-    if (rangeDataResponse && rangeDataResponse.data && typeof rangeDataResponse.data === 'object') {
-      const externalParamName = getExternalApiParameterName(paramName);
-      console.log(`📊 Looking for external param: ${externalParamName} for ${paramName}`);
-
-      if (Array.isArray(rangeDataResponse.data[externalParamName])) {
-        const dataArray = rangeDataResponse.data[externalParamName];
-        const groupBy = rangeDataResponse.groupBy || "day";
-
-        console.log(`📊 Found array data for ${externalParamName}:`, dataArray);
-        console.log(`📊 Group by: ${groupBy}`);
-
-        // FIXED: Create timestamps based on the actual custom date range
-        const processedData = dataArray
-          .map((value, index) => {
-            if (value === null || value === undefined) return null;
-
-            let timestamp;
-
-            // FIXED: Use the actual custom date range for timestamp generation
-            if (customStartDate && customEndDate) {
-              // Calculate proper timestamps within the selected date range
-              const startDate = new Date(customStartDate);
-              const endDate = new Date(customEndDate);
-              const totalDays = differenceInDays(endDate, startDate) + 1;
-
-              if (groupBy === 'hour') {
-                // For hourly data, distribute across 24 hours of the selected day
-                const hoursStep = 24 / dataArray.length;
-                const hourOffset = index * hoursStep;
-                timestamp = new Date(startDate.getTime() + (hourOffset * 60 * 60 * 1000));
-              } else if (groupBy === 'day') {
-                // For daily data, distribute across the days in the range
-                const dayStep = Math.max(1, Math.floor(totalDays / dataArray.length));
-                timestamp = addDays(startDate, index * dayStep);
-              } else {
-                // For weekly or other groupings
-                const dayStep = Math.max(1, Math.floor(totalDays / dataArray.length));
-                timestamp = addDays(startDate, index * dayStep);
-              }
-            } else {
-              // Fallback to relative timestamps (original logic)
-              const now = new Date();
-              if (groupBy === 'hour') {
-                timestamp = subHours(now, dataArray.length - 1 - index);
-              } else if (groupBy === 'day') {
-                timestamp = subDays(startOfDay(now), dataArray.length - 1 - index);
-              } else if (groupBy === 'week') {
-                timestamp = subWeeks(startOfDay(now), dataArray.length - 1 - index);
-              } else {
-                timestamp = subDays(startOfDay(now), dataArray.length - 1 - index);
-              }
-            }
-
-            return {
-              timestamp: timestamp.toISOString(),
-              value: typeof value === 'number' ? value : 0,
-              displayTimestamp: format(timestamp, groupBy === 'hour' ? 'HH:mm' : 'MMM d'),
-            };
-          })
-          .filter(item => item !== null);
-
-        console.log(`✅ Processed historical range data for ${paramName}:`, processedData);
-        return processedData;
-      }
-    }
-
-    // Handle legacy array format (if still used)
-    if (Array.isArray(rangeDataResponse)) {
-      return rangeDataResponse
-        .map((item) => ({
-          timestamp: item.periodStart,
-          value: item[`avg${paramName.charAt(0).toUpperCase() + paramName.slice(1)}`] || 0,
-          displayTimestamp: format(parseISO(item.periodStart), "MMM d"),
-        }))
-        .filter((item) => item.value !== undefined && item.value !== null);
-    }
-
-    console.log(`❌ No valid historical range data format found for ${paramName}`);
-    return [];
-  }, [customStartDate, customEndDate]);
-
-  // FIXED: Get chart data based on current mode with improved data extraction
-  const getChartDataForParameter = useCallback(
-    (paramName) => {
-      console.log(`📊 getChartDataForParameter called for: ${paramName} (device type: ${device?.type})`);
-      console.log(`📊 Current analyticsData:`, analyticsData);
-      console.log(`📊 Historical range data:`, historicalRangeData);
-      console.log(`📊 Selected range:`, selectedRange);
-
-      // FIXED: Handle both array and object formats for historical range data
-      if (historicalRangeData && Array.isArray(historicalRangeData.points)) {
-        return processHistoricalRangeForCharts(historicalRangeData, paramName);
-      } else if (customStartDate && customEndDate && historicalRangeData && Object.keys(historicalRangeData).length > 0) {
-        console.log(`📊 Processing historical range data for ${paramName}`);
-        return processHistoricalRangeForCharts(historicalRangeData, paramName);
-      } else if (analyticsData) {
-        // Process the analytics data to get chart-ready format
-        const processedData = processAnalyticsForCharts(analyticsData, device?.type);
-        console.log(`📊 Processed data for ${device?.type}:`, processedData);
-
-        // Extract data for the specific parameter
-        const parameterData = processedData
-          .filter((dataPoint) => {
-            const hasValue = dataPoint[paramName] !== undefined && dataPoint[paramName] !== null;
-            console.log(`📊 Data point for ${paramName} (${device?.type}):`, { value: dataPoint[paramName], hasValue });
-            return hasValue;
-          })
-          .map((dataPoint) => ({
-            timestamp: dataPoint.timestamp,
-            value: dataPoint[paramName],
-          }));
-
-        console.log(`📊 Final parameter data for ${paramName} (${device?.type}):`, parameterData);
-        return parameterData;
-      }
-      return [];
-    },
-    [
-      analyticsData,
-      historicalRangeData,
-      customStartDate,
-      customEndDate,
-      processAnalyticsForCharts,
-      processHistoricalRangeForCharts,
-      device?.type,
-    ],
-  );
-
+    return rangeDataResponse.points.map((point) => {
+      const metric = point.values?.[metricName] ?? point.values?.[paramName];
+      const value = typeof metric === "number" ? metric : metric?.average;
+      return {
+        timestamp: point.timestamp,
+        value: Number.isFinite(value) ? value : null,
+        sampleCount: metric?.count || 0,
+        displayTimestamp: format(new Date(point.timestamp), rangeDataResponse.groupBy === "hour" ? "MMM d, HH:mm" : "MMM d, yyyy"),
+      };
+    });
+  }, []);
+  // Every history view uses the same timestamped platform range response.
+  const getChartDataForParameter = useCallback((paramName) => {
+    return Array.isArray(historicalRangeData?.points)
+      ? processHistoricalRangeForCharts(historicalRangeData, paramName)
+      : [];
+  }, [historicalRangeData, processHistoricalRangeForCharts]);
   const handleRefresh = useCallback(async () => {
     if (refreshing) return;
 
@@ -999,7 +803,7 @@ const DeviceDetailsPage = () => {
               autoSkip: true,
               maxTicksLimit: 8,
             };
-          } else {
+        } else {
             baseConfig.time = {
               unit: "week",
               stepSize: 1,
@@ -1044,7 +848,7 @@ const DeviceDetailsPage = () => {
             autoSkip: true,
             maxTicksLimit: 10,
           };
-        } else {
+      } else {
           // Daily
           baseConfig.time = {
             unit: "hour",
@@ -1163,7 +967,7 @@ const DeviceDetailsPage = () => {
           link.click();
           document.body.removeChild(link);
           toast.success(`${displayChartName} chart downloaded successfully!`);
-        } else {
+      } else {
           toast.error("Unable to download chart. Chart may not be fully loaded.");
         }
       } catch (error) {
@@ -1215,160 +1019,46 @@ const DeviceDetailsPage = () => {
     }
   }, []);
 
-  // FIXED: Enhanced data availability check with better external API data detection
-  const hasDataForVisualization = useCallback(
-    (paramName) => {
-      console.log(`🔍 Checking data availability for ${paramName} (device type: ${device?.type})`);
-
-      // Check current sensor data
-      const hasCurrentData =
-        currentSensorData[paramName] !== undefined &&
-        currentSensorData[paramName] !== null &&
-        typeof currentSensorData[paramName] === "number";
-
-      console.log(`📊 Current data for ${paramName}:`, currentSensorData[paramName]);
-
-      // Check analytics data (external API format)
-      let hasAnalyticsData = false;
-      if (analyticsData) {
-        // Check external API parameter mapping
-        const externalParamName = getExternalApiParameterName(paramName);
-        console.log(`🔍 Checking external param name: ${externalParamName} for device type: ${device?.type}`);
-
-        if (Array.isArray(analyticsData[externalParamName])) {
-          const validValues = analyticsData[externalParamName].filter(v => v !== null && v !== undefined);
-          hasAnalyticsData = validValues.length > 0;
-          console.log(`📊 External API data for ${paramName} (${externalParamName}) on ${device?.type}:`, analyticsData[externalParamName], 'Valid values:', validValues.length);
-        }
-
-        // Also check direct parameter name
-        if (!hasAnalyticsData && analyticsData[paramName] !== undefined) {
-          hasAnalyticsData = true;
-          console.log(`📊 Direct parameter data for ${paramName} on ${device?.type}:`, analyticsData[paramName]);
-        }
-
-        // Check if it's in processed array format
-        if (!hasAnalyticsData && Array.isArray(analyticsData)) {
-          hasAnalyticsData = analyticsData.some((item) => item[paramName] !== undefined);
-          console.log(`📊 Array format data for ${paramName} on ${device?.type}:`, hasAnalyticsData);
-        }
-      }
-
-      // FIXED: Check range data for both array and object formats
-      let hasRangeData = false;
-      if (historicalRangeData && historicalRangeData.data) {
-        // Check external API format in historical range data
-        const externalParamName = getExternalApiParameterName(paramName);
-        if (Array.isArray(historicalRangeData.data[externalParamName])) {
-          const validValues = historicalRangeData.data[externalParamName].filter(v => v !== null && v !== undefined);
-          hasRangeData = validValues.length > 0;
-          console.log(`📊 Historical range external API data for ${paramName}:`, validValues.length, 'valid values');
-        }
-
-        // Check legacy array format
-        if (!hasRangeData && Array.isArray(historicalRangeData)) {
-          hasRangeData = historicalRangeData.some(
-            (item) => item[`avg${paramName.charAt(0).toUpperCase() + paramName.slice(1)}`] !== undefined,
-          );
-        }
-      }
-
-      const result = hasCurrentData || hasAnalyticsData || hasRangeData;
-
-      console.log(`✅ Data availability for ${paramName} on ${device?.type}:`, {
-        hasCurrentData,
-        hasAnalyticsData,
-        hasRangeData,
-        result
-      });
-
-      return result;
-    },
-    [currentSensorData, analyticsData, historicalRangeData, device?.type],
-  );
-
-  // FIXED: Get best available value with improved external API data extraction
-  const getBestAvailableValue = useCallback(
-    (paramName) => {
-      console.log(`🎯 Getting best available value for ${paramName} (device type: ${device?.type})`);
-
-      // Try realtime data first
-      if (realtimeSensorData && new Date(realtimeSensorData.timestamp || 0) > new Date(currentSensorData.timestamp || 0) && realtimeSensorData[paramName] !== undefined && realtimeSensorData[paramName] !== null) {
-        console.log(`🔴 Using realtime data: ${realtimeSensorData[paramName]}`);
-        return realtimeSensorData[paramName];
-      }
-
-      // Try current sensor data
-      if (currentSensorData[paramName] !== undefined && currentSensorData[paramName] !== null) {
-        console.log(`🟡 Using current sensor data: ${currentSensorData[paramName]}`);
-        return currentSensorData[paramName];
-      }
-
-      // Try analytics data with external API mapping
-      if (analyticsData) {
-        const externalParamName = getExternalApiParameterName(paramName);
-
-        // Check external API format (arrays)
-        if (Array.isArray(analyticsData[externalParamName])) {
-          const validValues = analyticsData[externalParamName].filter(v => v !== null && v !== undefined);
-          if (validValues.length > 0) {
-            const latestValue = validValues[validValues.length - 1];
-            console.log(`🟢 Using external API data (${externalParamName}) for ${device?.type}: ${latestValue}`);
-            return latestValue;
-          }
-        }
-
-        // Check direct parameter in analytics
-        if (analyticsData[paramName] !== undefined && analyticsData[paramName] !== null) {
-          console.log(`🟣 Using direct analytics data: ${analyticsData[paramName]}`);
-          return analyticsData[paramName];
-        }
-
-        // Check if analytics data is an array
-        if (Array.isArray(analyticsData) && analyticsData.length > 0) {
-          const latestData = analyticsData[analyticsData.length - 1] || analyticsData[0];
-          if (latestData && latestData[paramName] !== undefined) {
-            console.log(`🔵 Using array analytics data: ${latestData[paramName]}`);
-            return latestData[paramName];
-          }
-        }
-
-        // Check average values (fallback)
-        const avgParamName = `avg${paramName.charAt(0).toUpperCase() + paramName.slice(1)}`;
-        if (analyticsData[avgParamName] !== undefined) {
-          console.log(`⚪ Using average value: ${analyticsData[avgParamName]}`);
-          return analyticsData[avgParamName];
-        }
-      }
-
-      // Try cached WebSocket data
-      if (getDeviceSensorData && deviceId) {
-        const cachedData = getDeviceSensorData(deviceId);
-        if (cachedData && cachedData[paramName] !== undefined && cachedData[paramName] !== null) {
-          console.log(`🔶 Using cached WebSocket data: ${cachedData[paramName]}`);
-          return cachedData[paramName];
-        }
-      }
-
-      console.log(`❌ No data found for ${paramName} on device type ${device?.type}`);
-      return null;
-    },
-    [realtimeSensorData, currentSensorData, analyticsData, getDeviceSensorData, deviceId, device?.type],
-  );
-
+  const hasDataForVisualization = useCallback((paramName) => {
+    const hasCurrent = getMetricValue(currentSensorData, paramName) !== null
+      || getMetricValue(realtimeSensorData, paramName) !== null;
+    const metricName = PARAMETER_FIELD_ALIASES[paramName] || paramName;
+    const hasHistory = Array.isArray(historicalRangeData?.points) && historicalRangeData.points.some((point) => {
+      const metric = point.values?.[metricName] ?? point.values?.[paramName];
+      return Number.isFinite(metric) || Number.isFinite(metric?.average);
+    });
+    return hasCurrent || hasHistory;
+  }, [currentSensorData, realtimeSensorData, historicalRangeData]);
+  // Gauges and current-value cards only use the latest measured value. Historical
+  // averages are reserved for charts and can never masquerade as a live reading.
+  const getBestAvailableValue = useCallback((paramName) => {
+    const candidates = [realtimeSensorData, currentSensorData, getDeviceSensorData?.(deviceId)]
+      .filter(Boolean)
+      .map((record) => ({
+        value: getMetricValue(record, paramName),
+        timestamp: new Date(record.timestamp || record.last_updated || 0).getTime(),
+      }))
+      .filter((candidate) => candidate.value !== null);
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => b.timestamp - a.timestamp);
+    return candidates[0].value;
+  }, [realtimeSensorData, currentSensorData, getDeviceSensorData, deviceId]);
   // Enhanced visualization rendering
   const renderVisualizationForParameter = useCallback(
     (paramName, value, isDarkMode, displayParamName) => {
-      const processedValue = getBestAvailableValue(paramName) ?? value;
+      const processedValue = getBestAvailableValue(paramName);
       const isSignalParameter =
         DBM_NAMES.some((name) => paramName.toLowerCase().includes(name.toLowerCase())) ||
         RAW_RSSI_NAMES.some((name) => paramName.toLowerCase().includes(name.toLowerCase()));
-      const isGaugeParameter = GAUGE_PARAMETERS_CONFIG[paramName] && GAUGE_PARAMETERS_CONFIG[paramName].zones;
       const hasData = hasDataForVisualization(paramName);
       const chartData = getChartDataForParameter(paramName);
-      const hasChartData = chartData && chartData.length > 0;
-      const gaugeConfig = isGaugeParameter ? GAUGE_PARAMETERS_CONFIG[paramName] : null;
-      const currentGauge = gaugeConfig && hasData ? (
+      const hasChartData = chartData?.some((point) => Number.isFinite(point.value));
+      const gaugeConfig = getGaugeConfigForParameter(device, paramName, getUnitForParameter(paramName));
+      const hasCurrentValue = typeof processedValue === "number" && Number.isFinite(processedValue);
+      const historyCoverageNotice = historicalRangeData?.truncated || historicalRangeData?.coverageComplete === false
+        ? <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-900/20 dark:text-amber-200" role="status">Some readings could not be included in this history result. The values shown are partial.</p>
+        : null;
+      const currentGauge = gaugeConfig && hasCurrentValue ? (
         <div className="h-56 w-full flex justify-center items-center" aria-label={`Current ${displayParamName}`}>
           <EnhancedGauge
             value={processedValue}
@@ -1390,7 +1080,8 @@ const DeviceDetailsPage = () => {
         chartDataLength: chartData?.length,
         bestValue: processedValue,
         selectedRange,
-        isGaugeParameter,
+        hasCurrentValue,
+        hasGaugeRange: Boolean(gaugeConfig),
       });
 
       // The gauge shows the latest reading; the chart shows the selected history range.
@@ -1408,6 +1099,7 @@ const DeviceDetailsPage = () => {
 
         return (
           <div className="w-full">
+            {historyCoverageNotice}
             {currentGauge}
             <div className="h-64 w-full">
             <ChartComponent
@@ -1425,15 +1117,16 @@ const DeviceDetailsPage = () => {
         );
       }
 
-      if (currentGauge) return currentGauge;
+      if (currentGauge) return <div className="w-full">{historyCoverageNotice}{currentGauge}</div>;
 
       // FALLBACK: Simple value display
-      if (hasData && typeof processedValue === "number") {
-        const config = GAUGE_PARAMETERS_CONFIG[paramName];
-        const bgColor = config ? "from-blue-500 to-indigo-500" : "from-gray-500 to-slate-500";
+      if (hasCurrentValue) {
+        const bgColor = "from-blue-500 to-indigo-500";
 
         return (
-          <div className="h-64 w-full flex justify-center items-center">
+          <div className="w-full">
+            {historyCoverageNotice}
+            <div className="h-64 w-full flex justify-center items-center">
             <div
               className={`bg-gradient-to-br ${bgColor} rounded-xl p-8 shadow-lg text-center min-w-[200px]`}
             >
@@ -1442,17 +1135,21 @@ const DeviceDetailsPage = () => {
               <div className="text-sm text-white opacity-75">Current Reading</div>
               <div className="text-xs text-white opacity-60 mt-1">Device: {device?.type}</div>
             </div>
+            </div>
           </div>
         );
       }
 
       // NO DATA: Fallback
       return (
-        <div className="text-center py-12 text-gray-600 dark:text-gray-400 italic">
-          <Activity className="h-8 w-8 text-gray-400 mx-auto mb-2 opacity-50" />
-          <p className="text-sm">No data available for {displayParamName}</p>
-          <p className="text-xs mt-1">Device Type: {device?.type}</p>
-          <p className="text-xs mt-1">External param: {getExternalApiParameterName(paramName)}</p>
+        <div className="w-full">
+          {historyCoverageNotice}
+          <div className="text-center py-12 text-gray-600 dark:text-gray-400 italic">
+            <Activity className="h-8 w-8 text-gray-400 mx-auto mb-2 opacity-50" />
+            <p className="text-sm">No data available for {displayParamName}</p>
+            <p className="text-xs mt-1">Device Type: {device?.type}</p>
+            <p className="text-xs mt-1">External param: {getExternalApiParameterName(paramName)}</p>
+          </div>
         </div>
       );
     },
@@ -1465,6 +1162,7 @@ const DeviceDetailsPage = () => {
       getChartData,
       chartOptions,
       getUnitForParameter,
+      device,
       device?.type,
     ],
   );
@@ -1563,7 +1261,7 @@ const DeviceDetailsPage = () => {
         if (customStartDate && customEndDate) {
           console.log(`🔄 Fetching historical range data`);
           fetchHistoricalRange();
-        } else {
+      } else {
           console.log(`🔄 Fetching historical analytics for range: ${selectedRange}`);
           fetchHistoricalAnalytics();
         }

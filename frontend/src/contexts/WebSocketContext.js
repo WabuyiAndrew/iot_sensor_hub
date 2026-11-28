@@ -17,6 +17,7 @@ export const useWebSocket = () => {
 export const WebSocketProvider = ({ children }) => {
   const { token, isAuthenticated, user } = useAuth()
   const connectionDebounceRef = useRef(null)
+  const previousTokenRef = useRef(token)
   const isConnectingRef = useRef(false)
   const isAuthenticatedRef = useRef(false)
   const authTimeoutRef = useRef(null)
@@ -493,6 +494,8 @@ export const WebSocketProvider = ({ children }) => {
   }, [token, isAuthenticated, user, checkCircuitBreaker, recordCircuitBreakerFailure, recordCircuitBreakerSuccess])
 
   useEffect(() => {
+    const tokenChanged = previousTokenRef.current !== token
+
     console.log("WebSocket useEffect triggered with:", {
       hasToken: !!token,
       isAuthenticated,
@@ -506,11 +509,16 @@ export const WebSocketProvider = ({ children }) => {
     }
 
     connectionDebounceRef.current = setTimeout(() => {
+      previousTokenRef.current = token
       if (token && isAuthenticated && user) {
         console.log("🚀 All auth conditions met, attempting WebSocket connection")
-        if (connectionStatus.status === "disconnected" || connectionStatus.status === "failed") {
+        if (tokenChanged) {
+          // Replace any socket authenticated with an older token.
+          cleanupConnection()
           connectWebSocket()
-        } else {
+        } else if (["disconnected", "failed", "auth-failed"].includes(connectionStatus.status)) {
+          connectWebSocket()
+        } else if (connectionStatus.status !== "auth-failed") {
           console.log("WebSocket already connecting/connected, status:", connectionStatus.status)
         }
       } else if (!token || !isAuthenticated || !user) {

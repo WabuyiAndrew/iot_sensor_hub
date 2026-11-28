@@ -49,7 +49,7 @@ const ingestReading = asyncHandler(async (req, res) => {
 
   await Device.updateOne(
     { _id: device._id },
-    { $set: { lastSeen: new Date(), status: "online" } },
+    { $set: { lastSeen: new Date(), status: device.status === "maintenance" ? "maintenance" : "online" } },
   )
   setImmediate(() => {
     require("../services/sensorDataProcessor").processSensorData(reading.toObject(), device).catch((error) => {

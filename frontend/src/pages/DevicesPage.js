@@ -106,7 +106,7 @@ function DevicePage() {
     serialNumber: "",
     type: "generic",
     dataSource: "external_api",
-    status: "offline", // Ensure this matches schema enum
+    status: "automatic",
     location: "",
     gpsCoordinates: {
       latitude: "",
@@ -288,11 +288,9 @@ function DevicePage() {
         [name]: Math.min(100, Math.max(0, Number.parseInt(value) || 0)),
       }))
     } else if (name === "status") {
-      // Ensure status value is properly normalized
-      const normalizedStatus = normalizeStatus(value)
       setFormState((prevState) => ({
         ...prevState,
-        [name]: normalizedStatus,
+        [name]: value,
       }))
     } else {
       setFormState((prevState) => ({
@@ -309,10 +307,10 @@ function DevicePage() {
     if (!formState.serialNumber?.trim()) errors.serialNumber = "Serial Number is required."
     if (!formState.type || !deviceTypes.includes(formState.type)) errors.type = "Device Type is required."
 
-    // Validate status
-    const validStatuses = ["online", "offline", "maintenance"]
+    // Connectivity is observed from the device; only maintenance is operator-set.
+    const validStatuses = ["automatic", "maintenance"]
     if (!validStatuses.includes(formState.status)) {
-      errors.status = "Invalid status value. Must be online, offline, or maintenance."
+      errors.status = "Choose automatic connection status or maintenance."
     }
 
     const lat = formState.gpsCoordinates.latitude
@@ -345,7 +343,7 @@ function DevicePage() {
       serialNumber: "",
       type: "generic",
       dataSource: "external_api",
-      status: "offline", // Ensure default status is valid
+      status: "automatic",
       location: "",
       gpsCoordinates: {
         latitude: "",
@@ -371,7 +369,7 @@ function DevicePage() {
       serialNumber: device.serialNumber,
       type: device.type || "generic",
       dataSource: device.dataSource || "external_api",
-      status: normalizeStatus(device.status), // Normalize the status
+      status: device.status === "maintenance" ? "maintenance" : "automatic",
       location: device.location || "",
       gpsCoordinates: {
         latitude:
@@ -441,7 +439,13 @@ function DevicePage() {
       serialNumber: formState.serialNumber,
       type: formState.type,
       dataSource: formState.dataSource,
-      status: normalizeStatus(formState.status), // Ensure status is normalized before sending
+      status: !currentDevice
+        ? "offline"
+        : formState.status === "maintenance"
+          ? "maintenance"
+          : currentDevice.status === "maintenance"
+            ? "offline"
+            : undefined,
       location: formState.location,
       gpsCoordinates: {
         latitude:
@@ -579,10 +583,10 @@ function DevicePage() {
   }
 
   return (
-    <div className="ops-device-page p-3 sm:p-6 bg-gradient-to-br from-slate-50/50 via-blue-50/30 to-indigo-50/50 dark:from-gray-900 dark:via-slate-900/50 dark:to-indigo-950/30 backdrop-blur-xl rounded-2xl shadow-xl min-h-[calc(100vh-120px)]">
+    <div className="ops-device-page w-full min-w-0 p-3 sm:p-6 bg-gradient-to-br from-slate-50/50 via-blue-50/30 to-indigo-50/50 dark:from-gray-900 dark:via-slate-900/50 dark:to-indigo-950/30 backdrop-blur-xl rounded-2xl shadow-xl min-h-[calc(100vh-120px)]">
       {/* Enhanced Header */}
       <div className="mb-6 sm:mb-8">
-        <div className="flex items-center mb-4 sm:mb-6">
+          <div className="flex min-w-0 items-center mb-4 sm:mb-6">
           <div className="p-2 sm:p-3 bg-gradient-to-r from-orange-500 to-red-500 rounded-2xl mr-3 sm:mr-4 shadow-lg">
             <HardDrive className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
           </div>
@@ -599,9 +603,9 @@ function DevicePage() {
         {/* Controls Bar */}
         <div className="flex flex-col gap-4 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm p-3 sm:p-4 rounded-2xl border border-gray-200/50 dark:border-gray-700/50 shadow-lg">
           {/* Top Row - Search and Main Actions */}
-          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-stretch sm:items-center">
+          <div className="flex min-w-0 flex-col sm:flex-row gap-3 sm:gap-4 items-stretch sm:items-center">
             {/* Search */}
-            <div className="relative flex-1 max-w-md">
+            <div className="relative w-full min-w-0 flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4 sm:w-5 sm:h-5" />
               <input
                 type="text"
@@ -641,12 +645,13 @@ function DevicePage() {
 
           {/* Filters Row - Collapsible */}
           {showFilters && (
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-3 border-t border-gray-200/50 dark:border-gray-700/50">
+              <div className="grid grid-cols-2 items-center gap-2 pt-3 border-t border-gray-200/50 dark:border-gray-700/50 sm:flex sm:flex-wrap sm:gap-3">
               {/* Type Filter */}
               <select
                 value={filterType}
                 onChange={(e) => setFilterType(e.target.value)}
-                className="px-3 sm:px-4 py-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                className="w-full min-w-0 px-2 sm:px-4 py-3 sm:py-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                aria-label="Filter devices by type"
               >
                 <option value="all">All Types</option>
                 {deviceTypes.map((type) => (
@@ -660,7 +665,8 @@ function DevicePage() {
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="px-3 sm:px-4 py-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                className="w-full min-w-0 px-2 sm:px-4 py-3 sm:py-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                aria-label="Filter devices by status"
               >
                 <option value="all">All Status</option>
                 <option value="online">Online</option>
@@ -672,7 +678,8 @@ function DevicePage() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="px-3 sm:px-4 py-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                className="w-full min-w-0 px-2 sm:px-4 py-3 sm:py-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                aria-label="Sort devices by"
               >
                 <option value="name">Name</option>
                 <option value="type">Type</option>
@@ -683,6 +690,7 @@ function DevicePage() {
               <button
                 onClick={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
                 className="p-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors duration-200"
+                aria-label={`Sort ${sortOrder === "asc" ? "descending" : "ascending"}`}
               >
                 {sortOrder === "asc" ? (
                   <SortAsc className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -692,9 +700,11 @@ function DevicePage() {
               </button>
 
               {/* View Mode Toggle */}
-              <div className="flex bg-gray-100/70 dark:bg-gray-700/70 backdrop-blur-sm rounded-xl p-1 ml-auto">
+              <div className="flex justify-self-end bg-gray-100/70 dark:bg-gray-700/70 backdrop-blur-sm rounded-xl p-1 ml-auto sm:ml-auto">
                 <button
                   onClick={() => setViewMode("grid")}
+                  aria-label="Show device cards"
+                  aria-pressed={viewMode === "grid"}
                   className={`p-2 rounded-lg transition-colors duration-200 ${viewMode === "grid"
                       ? "bg-white dark:bg-gray-600 shadow-sm"
                       : "hover:bg-gray-200 dark:hover:bg-gray-600"
@@ -704,6 +714,8 @@ function DevicePage() {
                 </button>
                 <button
                   onClick={() => setViewMode("list")}
+                  aria-label="Show device list"
+                  aria-pressed={viewMode === "list"}
                   className={`p-2 rounded-lg transition-colors duration-200 ${viewMode === "list"
                       ? "bg-white dark:bg-gray-600 shadow-sm"
                       : "hover:bg-gray-200 dark:hover:bg-gray-600"
@@ -832,7 +844,69 @@ function DevicePage() {
             })}
           </div>
         ) : (
-          <div className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl shadow-lg border border-gray-200/50 dark:border-gray-700/50 overflow-hidden">
+          <>
+          <div className="grid grid-cols-1 gap-3 lg:hidden">
+            {filteredAndSortedDevices.map((device) => {
+              const statusDisplay = getStatusDisplay(device)
+              const StatusIcon = statusDisplay.icon
+              return (
+                <article key={device._id} className="min-w-0 rounded-xl border border-gray-200/70 bg-white/80 p-4 shadow-sm dark:border-gray-700/70 dark:bg-gray-800/80">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">
+                        <HardDrive className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="truncate font-semibold text-gray-900 dark:text-gray-100">{device.name}</h3>
+                        <p className="break-all font-mono text-xs text-gray-500 dark:text-gray-400">{device.serialNumber}</p>
+                      </div>
+                    </div>
+                    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${statusDisplay.color === "green"
+                      ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"
+                      : statusDisplay.color === "yellow"
+                        ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300"
+                        : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300"
+                    }`}>
+                      <StatusIcon className="h-3 w-3" />
+                      {statusDisplay.label}
+                    </span>
+                  </div>
+                  <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-gray-200/70 pt-3 text-sm dark:border-gray-700/70">
+                    <div className="min-w-0">
+                      <dt className="text-xs text-gray-500 dark:text-gray-400">Type</dt>
+                      <dd className="mt-1 truncate font-medium text-gray-800 dark:text-gray-200">{reverseDeviceTypeMap[device.type] || device.type}</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-gray-500 dark:text-gray-400">Location</dt>
+                      <dd className="mt-1 truncate font-medium text-gray-800 dark:text-gray-200">{device.location || "Not set"}</dd>
+                    </div>
+                    <div className="min-w-0 col-span-2">
+                      <dt className="text-xs text-gray-500 dark:text-gray-400">Assigned to</dt>
+                      <dd className="mt-1 truncate font-medium text-gray-800 dark:text-gray-200">
+                        {device.assignedToUser ? device.assignedToUser.fullName || device.assignedToUser.username : "Unassigned"}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-200/70 pt-3 dark:border-gray-700/70">
+                    <Link to={`/devices/${device._id}`} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 text-sm font-medium text-white hover:bg-blue-700">
+                      <Eye className="h-4 w-4" /> View device
+                    </Link>
+                    {userRole === "admin" && (
+                      <>
+                        <button onClick={() => handleEditDevice(device)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-300 text-indigo-700 hover:bg-indigo-50 dark:border-gray-600 dark:text-indigo-300 dark:hover:bg-gray-700" aria-label={`Edit ${device.name}`}>
+                          <Edit className="h-4 w-4" />
+                        </button>
+                        <button onClick={() => confirmDeleteDevice(device._id)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-300 text-red-700 hover:bg-red-50 dark:border-gray-600 dark:text-red-300 dark:hover:bg-gray-700" aria-label={`Delete ${device.name}`}>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+          <div className="hidden bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg border border-gray-200/50 dark:border-gray-700/50 overflow-hidden dark:bg-gray-800/80 lg:block">
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead className="bg-gray-50/70 dark:bg-gray-700/50 backdrop-blur-sm">
@@ -939,6 +1013,7 @@ function DevicePage() {
               </table>
             </div>
           </div>
+          </>
         )
       ) : (
         <div className="text-center py-12 sm:py-16">
@@ -954,8 +1029,8 @@ function DevicePage() {
 
       {/* Enhanced Add/Edit Device Modal */}
       {isModalOpen && userRole === "admin" && (
-        <div className="fixed inset-0 bg-gradient-to-br from-slate-900/80 via-blue-900/60 to-indigo-900/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white/90 dark:bg-gray-800/90 backdrop-blur-xl border border-white/20 dark:border-gray-700/50 shadow-2xl rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+        <div className="fixed inset-0 overflow-y-auto bg-gradient-to-br from-slate-900/80 via-blue-900/60 to-indigo-900/80 backdrop-blur-sm flex items-start sm:items-center justify-center z-50 p-2 sm:p-4">
+          <div className="my-auto min-w-0 bg-white/90 dark:bg-gray-800/90 backdrop-blur-xl border border-white/20 dark:border-gray-700/50 shadow-2xl rounded-2xl w-full max-w-2xl max-h-[calc(100vh-1rem)] max-h-[calc(100dvh-1rem)] overflow-hidden flex flex-col">
             {/* Enhanced Header */}
             <div className="bg-gradient-to-r from-orange-500 to-red-500 p-4 sm:p-6 text-white flex-shrink-0">
               <div className="flex items-center justify-between">
@@ -983,7 +1058,7 @@ function DevicePage() {
             </div>
 
             {/* Form Content */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
               <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
                 {/* Device Name */}
                 <div>
@@ -1090,27 +1165,23 @@ function DevicePage() {
                   {formErrors.type && <p className="text-red-500 text-sm mt-1">{formErrors.type}</p>}
                 </div>
 
-                {/* Status - Updated with proper validation */}
+                {/* Connectivity is system-derived; operators can only apply maintenance mode. */}
                 <div>
                   <label htmlFor="status" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Status <span className="text-red-500">*</span>
+                    Operating state
                   </label>
                   <select
                     name="status"
                     id="status"
                     value={formState.status}
                     onChange={handleInputChange}
-                    required
-                    className={`w-full px-4 py-3 rounded-xl border ${formErrors.status ? "border-red-500" : "border-gray-300 dark:border-gray-600"
-                      } bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all duration-200`}
+                    className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white/70 dark:bg-gray-700/70 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all duration-200"
                   >
-                    <option value="online">Online</option>
-                    <option value="offline">Offline</option>
+                    <option value="automatic">Automatic (based on device communication)</option>
                     <option value="maintenance">Maintenance</option>
                   </select>
-                  {formErrors.status && <p className="text-red-500 text-sm mt-1">{formErrors.status}</p>}
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Device operational status (online, offline, or maintenance)
+                    Online/offline state is derived from device readings or the configured external status feed.
                   </p>
                 </div>
 
@@ -1235,7 +1306,7 @@ function DevicePage() {
                 </div>
 
                 {/* Active Status */}
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <input
                     type="checkbox"
                     name="isActive"
@@ -1247,7 +1318,7 @@ function DevicePage() {
                   <label htmlFor="isActive" className="text-sm font-medium text-gray-700 dark:text-gray-300">
                     Device is Active
                   </label>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                  <p className="basis-full text-xs text-gray-500 dark:text-gray-400 sm:basis-auto">
                     (This is different from status - controls whether the device is enabled in the system)
                   </p>
                 </div>
@@ -1263,7 +1334,7 @@ function DevicePage() {
             </div>
 
             {/* Footer Actions */}
-            <div className="flex gap-3 p-4 sm:p-6 border-t border-gray-200/50 dark:border-gray-700/50 bg-gray-50/50 dark:bg-gray-800/50 backdrop-blur-sm flex-shrink-0">
+            <div className="flex flex-col-reverse gap-2 p-3 sm:flex-row sm:gap-3 sm:p-6 border-t border-gray-200/50 dark:border-gray-700/50 bg-gray-50/50 dark:bg-gray-800/50 backdrop-blur-sm flex-shrink-0">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -1296,7 +1367,7 @@ function DevicePage() {
 
       {provisionedCredential && (
         <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center z-[70] p-4">
-          <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-gray-800 p-6 shadow-2xl">
+          <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-gray-800 p-4 sm:p-6 shadow-2xl">
             <h2 className="text-xl font-bold text-gray-900 dark:text-white">Save device credentials</h2>
             <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
               This key is shown once. Store it securely on device {provisionedCredential.serialNumber}; rotate it if it is lost.

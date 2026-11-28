@@ -3,6 +3,7 @@ const externalApiService = require("./externalApiService")
 const SensorData = require("../models/SensorData")
 const Device = require("../models/Device")
 const rangeScanCache = new Map()
+const latestScanCache = new Map()
 
 const FIELD_ALIASES = {
   atmPressure: "atmospheric_pressure",
@@ -12,6 +13,7 @@ const FIELD_ALIASES = {
   totalSolarRadiation: "total_solar_radiation",
   pm25: "pm2_5",
   signalStrength: "signal_strength",
+  signal_rssi_dbm: "signal_strength",
   batteryLevel: "battery_level",
   errorCode: "error_code",
 }
@@ -86,19 +88,20 @@ const getLatestForDevice = async (device, { externalFallback = device.dataSource
   if (localReading && (!externalFallback || localAgeMs < 180000)) return localReading
   if (!externalFallback) return null
 
-  // The upstream raw feed is global and paginated, so Express locates this
-  // device's newest row server-side; the browser never has to scan pages.
-  let page
+  const serial = String(device.serialNumber).trim().toUpperCase()
+  const cachedScan = latestScanCache.get(serial)
+  if (cachedScan && Date.now() - cachedScan.checkedAt < 60000) return localReading
+
+  // The upstream feed is global and paginated. Search recent pages in bounded
+  // batches, stopping once the scan reaches the newest locally stored record.
+  let record = null
   try {
-    page = await fetchExternalPage({ page: 0, size: 100 })
+    record = await findLatestExternalRecord(device.serialNumber, localRecord?.timestamp)
   } catch (error) {
     if (localReading) return localReading
     throw error
   }
-  const serial = String(device.serialNumber).trim().toUpperCase()
-  const record = (page?.content || []).find((item) =>
-    String(item.deviceNumber || "").trim().toUpperCase() === serial,
-  )
+  latestScanCache.set(serial, { checkedAt: Date.now(), found: Boolean(record) })
   if (!record) return localReading
 
   const normalized = normalizeExternalRecord(record, device._id, device.serialNumber)
@@ -154,6 +157,39 @@ const getLatestForDevices = async (devices = []) => {
 const fetchExternalPage = async ({ page = 0, size = 100 } = {}) => {
   const result = await externalApiService.getSensorData({ page, size })
   return result.data
+}
+
+const findLatestExternalRecord = async (deviceNumber, localTimestamp, { maxPages = 25 } = {}) => {
+  const serial = String(deviceNumber).trim().toUpperCase()
+  const knownTimestamp = localTimestamp ? new Date(localTimestamp).getTime() : -Infinity
+
+  for (let batchStart = 0; batchStart < maxPages; batchStart += 5) {
+    const batchEnd = Math.min(batchStart + 5, maxPages)
+    const pages = await Promise.all(Array.from(
+      { length: batchEnd - batchStart },
+      (_, offset) => fetchExternalPage({ page: batchStart + offset, size: 500 }),
+    ))
+
+    for (let offset = 0; offset < pages.length; offset += 1) {
+      const page = pages[offset]
+      const content = Array.isArray(page?.content) ? page.content : []
+      if (!content.length) return null
+
+      const match = content.find((item) => String(item.deviceNumber || "").trim().toUpperCase() === serial)
+      if (match) {
+        const matchedTimestamp = new Date(match.dateCreated || match.timestamp).getTime()
+        if (!Number.isNaN(matchedTimestamp) && matchedTimestamp > knownTimestamp) return match
+      }
+
+      const oldestTimestamp = content.reduce((oldest, item) => {
+        const timestamp = new Date(item.dateCreated || item.timestamp).getTime()
+        return Number.isNaN(timestamp) ? oldest : Math.min(oldest, timestamp)
+      }, Infinity)
+      if (oldestTimestamp <= knownTimestamp || content.length < 500) return null
+    }
+  }
+
+  return null
 }
 
 const backfillExternalRange = async (device, from, to, { maxPages = 25 } = {}) => {

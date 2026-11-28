@@ -29,6 +29,14 @@ Native devices post to the platform API, not directly to MongoDB or the external
 
 Native ingestion routes require HTTPS in production. Do not put device or gateway keys in browser code, URLs, logs, or source control. The shared gateway key is only for the TCP daemon path; structured devices use their individual key.
 
+## Platform-owned sensor history
+
+The frontend reads history through `GET /api/sensor/historical-range?deviceNumber=<serial>&from=YYYY-MM-DD&to=YYYY-MM-DD&groupBy=hour|day|week|month`. The range includes both calendar dates. The response contains `points` with UTC bucket `timestamp`, `sampleCount`, and a `values` map. Each metric entry contains `average`, `min`, `max`, `last`, and its own `count`; missing metrics are omitted rather than represented as zero. `summary` contains the same statistics across the range. `source` identifies native readings or the external mirror, and `coverageComplete` reports whether the external mirror scan reached the requested range. Treat incomplete external scans as partial history.
+
+The legacy `/api/sensor/analytic-data` and `/api/sensor/historical-analytics` aliases return this same platform history contract. They no longer return the external provider's array-only analytics shape.
+
+Current reading cards use the latest stored sensor record, not a historical bucket average. `lastSeen` is the receive time of actual telemetry. External status polls update `lastStatusCheck` and observed online/offline state but do not invent a telemetry timestamp. New devices start offline until a telemetry reading or supported external status response is observed; maintenance is an operator-set override.
+
 ## Health
 
 `GET /health` exposes health information used for operational diagnosis. The current payload includes database, WebSocket, scheduler, memory, and runtime details; restrict or minimize this response if it is exposed to the public internet, since it reveals internal operational information. It currently responds with HTTP 200 even when the JSON body reports `DEGRADED` or `ERROR`.

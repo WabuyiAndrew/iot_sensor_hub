@@ -20,6 +20,8 @@ This is a conceptual guide to the Mongoose models in `server/models/`, not a com
 
 Native readings are written directly to MongoDB by the first-party ingestion routes. External API devices are mirrored into the same collection by the scheduler, while some analytics/status operations can still query the upstream service. Inspect the route/controller and response `source` field when tracing a specific view. The frontend should depend on the platform's Express contract rather than the external provider's API.
 
+Historical charts use `/api/sensor/historical-range` for both sources. Buckets are timestamped in UTC and expose per-metric average/min/max/last/count; a missing reading stays missing and is never filled with zero. External devices use a bounded paginated backfill, reported through `coverageComplete` and `truncated`. Current value cards use the latest reading, not historical averages. `Device.lastSeen` represents observed telemetry reception, while `lastStatusCheck` represents an external status poll.
+
 The tank volume history schema captures a snapshot of tank configuration so historical values retain calculation context. The platform should not be treated as a calibrated measurement instrument without field validation of sensor conversion, geometry, units, and data quality.
 
 ## Retention and deletion

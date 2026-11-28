@@ -45,7 +45,6 @@ const createDevice = asyncHandler(async (req, res, next) => {
       serialNumber,
       type,
       dataSource = "external_api",
-      status = "offline", // Default to offline
       isTankCompatible = false,
       assignedToUser,
       tankType,
@@ -66,8 +65,8 @@ const createDevice = asyncHandler(async (req, res, next) => {
     if (!["external_api", "native"].includes(dataSource)) return next(new ErrorResponse("Invalid data source", 400))
 
     // Normalize the status value
-    const normalizedStatus = normalizeStatus(status)
-    console.log(`DeviceController: Status normalized from '${status}' to '${normalizedStatus}'`)
+    const normalizedStatus = "offline"
+    console.log(`DeviceController: New device starts ${normalizedStatus}; connectivity is observation-derived`)
 
     // Check for duplicate serial number
     const existingDevice = await Device.findOne({ serialNumber })
@@ -239,9 +238,10 @@ const updateDevice = asyncHandler(async (req, res, next) => {
     }
 
     // Validate status against enum values
-    const validStatuses = ["online", "offline", "maintenance"]
+    // Connectivity is derived from telemetry/status observations; only maintenance is operator-set.
+    const validStatuses = ["offline", "maintenance"]
     if (updateData.status && !validStatuses.includes(updateData.status)) {
-      return next(new ErrorResponse(`Invalid status value. Must be one of: ${validStatuses.join(', ')}`, 400))
+      return next(new ErrorResponse("Connectivity status is system-derived; only maintenance mode can be changed manually.", 400))
     }
 
     // Check for duplicate serial number if it's being updated

@@ -3,7 +3,7 @@
 import React, { useMemo, useCallback, useRef, useEffect } from "react"
 
 const EnhancedGauge = ({
-  value = 0,
+  value = null,
   min = 0,
   max = 200,
   unit = "",
@@ -14,7 +14,7 @@ const EnhancedGauge = ({
   showAnimation = true,
 }) => {
   const animationRef = useRef(null)
-  const [animatedValue, setAnimatedValue] = React.useState(value)
+  const [animatedValue, setAnimatedValue] = React.useState(typeof value === "number" && Number.isFinite(value) ? value : min)
   const previousValueRef = useRef(value)
 
   // Enhanced size configurations with better proportions
@@ -48,12 +48,14 @@ const EnhancedGauge = ({
   const config = sizeConfig[size] || sizeConfig.medium
 
   // Ensure we have valid numbers and proper clamping
-  const safeValue = typeof value === "number" && !isNaN(value) ? value : 0
+  const safeValue = typeof value === "number" && Number.isFinite(value) ? value : null
   const safeMin = typeof min === "number" && !isNaN(min) ? min : 0
   const safeMax = typeof max === "number" && !isNaN(max) && max > safeMin ? max : safeMin + 100
 
   // Clamp the value within min and max bounds
-  const clampedValue = Math.max(safeMin, Math.min(safeMax, safeValue))
+  const clampedValue = safeValue === null ? safeMin : Math.max(safeMin, Math.min(safeMax, safeValue))
+  const isBelowRange = safeValue !== null && safeValue < safeMin
+  const isAboveRange = safeValue !== null && safeValue > safeMax
 
   useEffect(() => {
     // Only animate if the value actually changed
@@ -158,15 +160,12 @@ const EnhancedGauge = ({
         .sort((a, b) => a.offset - b.offset)
     }
 
-    // Default gradient
+    // Neutral color communicates magnitude only; threshold colors must be configured.
     return [
-      { offset: 0, color: "#10B981" },
-      { offset: 25, color: "#22C55E" },
-      { offset: 50, color: "#FACC15" },
-      { offset: 75, color: "#F97316" },
-      { offset: 100, color: "#EF4444" },
+      { offset: 0, color: isDarkMode ? "#60A5FA" : "#3B82F6" },
+      { offset: 100, color: isDarkMode ? "#60A5FA" : "#3B82F6" },
     ]
-  }, [zones, safeMin, safeMax])
+  }, [zones, safeMin, safeMax, isDarkMode])
 
   const gradientStops = useMemo(() => getGradientStops(), [getGradientStops])
 
@@ -351,7 +350,7 @@ const EnhancedGauge = ({
           )}
           <div className="relative z-10">
             <div className="text-2xl font-extrabold" style={{ color: pointerColor }}>
-              {animatedValue.toFixed(1)}
+              {safeValue === null ? "—" : safeValue.toFixed(1)}
             </div>
             <div className="text-xs font-bold opacity-80" style={{ color: pointerColor }}>
               {unit}
@@ -363,6 +362,12 @@ const EnhancedGauge = ({
           <div className="text-xs text-gray-500 dark:text-gray-500 font-medium">MAX</div>
         </div>
       </div>
+
+      {(isBelowRange || isAboveRange) && (
+        <p className="mt-1 text-xs font-semibold text-amber-600 dark:text-amber-400" role="status">
+          Reading is {isBelowRange ? "below" : "above"} the configured display range
+        </p>
+      )}
 
       {/* Zone indicators */}
       {zones.length > 0 && (

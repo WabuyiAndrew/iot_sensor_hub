@@ -157,8 +157,9 @@ const syncDeviceStatusFromExternalAPI = async () => {
     deviceStatusData.forEach((statusEntry) => {
       if (statusEntry.deviceNumber) {
         statusMap.set(statusEntry.deviceNumber, {
-          status: statusEntry.status === "ON" ? "online" : statusEntry.status === "OFF" ? "offline" : "unknown",
-          lastSeen: new Date(), // API doesn't provide lastSeen, use current time
+          status: statusEntry.status === "ON" ? "online" : statusEntry.status === "OFF" ? "offline" : undefined,
+          // Status polls report current state, not the device's last telemetry time.
+          lastSeen: statusEntry.lastSeen ? new Date(statusEntry.lastSeen) : undefined,
           batteryLevel: statusEntry.batteryLevel,
           signalStrength: statusEntry.signalStrength,
           firmware: statusEntry.firmware || statusEntry.firmwareVersion,
@@ -172,11 +173,9 @@ const syncDeviceStatusFromExternalAPI = async () => {
         const externalStatus = statusMap.get(device.serialNumber)
 
         if (externalStatus) {
-          const updateData = {
-            status: externalStatus.status,
-            lastStatusCheck: new Date(),
-            lastSeen: externalStatus.lastSeen,
-          }
+          const updateData = { lastStatusCheck: new Date() }
+          if (device.status !== "maintenance" && externalStatus.status) updateData.status = externalStatus.status
+          if (externalStatus.lastSeen && !Number.isNaN(externalStatus.lastSeen.getTime())) updateData.lastSeen = externalStatus.lastSeen
 
           if (externalStatus.batteryLevel !== undefined) {
             updateData.batteryLevel = externalStatus.batteryLevel
@@ -191,20 +190,20 @@ const syncDeviceStatusFromExternalAPI = async () => {
             updateData.location = externalStatus.location
           }
 
-          if (device.status !== externalStatus.status) {
+          if (externalStatus.status && device.status !== externalStatus.status && device.status !== "maintenance") {
             await Device.findByIdAndUpdate(device._id, updateData)
             devicesUpdated++
             console.log(
               `📝 [Scheduler] Updated device ${device.name} (${device.serialNumber}) status: ${device.status} -> ${externalStatus.status}`,
             )
           } else {
-            await Device.findByIdAndUpdate(device._id, { lastStatusCheck: new Date() })
+            await Device.findByIdAndUpdate(device._id, updateData)
             devicesUnchanged++
           }
         } else {
           devicesNotFound++
           await Device.findByIdAndUpdate(device._id, {
-            status: "offline",
+            ...(device.status === "maintenance" ? {} : { status: "offline" }),
             lastStatusCheck: new Date(),
           })
           console.log(

@@ -1,139 +1,95 @@
-const { ErrorResponse } = require("../utils/errorResponse");
-const asyncHandler = require("../middleware/asyncHandler");
-const externalApiService = require("../services/externalApiService");
-const Device = require("../models/Device");
-const SensorData = require("../models/SensorData");
-const sensorDataService = require("../services/sensorDataService");
+const { ErrorResponse } = require("../utils/errorResponse")
+const asyncHandler = require("../middleware/asyncHandler")
+const Device = require("../models/Device")
+const { getHistoricalTelemetry, parseRange } = require("../services/historicalTelemetryService")
+const VALID_GROUPS = new Set(["hour", "day", "week", "month"])
 
-const ensureDeviceAccess = async (req, deviceNumber) => {
+const ensureDeviceAccess = async (req, device) => {
   if (req.user?.role === "admin") return true
-  if (!deviceNumber) return false
-  return Boolean(await Device.exists({ serialNumber: deviceNumber, assignedToUser: req.user._id }))
+  if (!device || !req.user?._id) return false
+  return String(device.assignedToUser) === String(req.user._id)
+}
+
+const sendPlatformRange = async (req, res, next, device, from, to, groupBy) => {
+  const range = parseRange(from, to)
+  if (!range) return next(new ErrorResponse("Invalid date range. Use YYYY-MM-DD dates with from on or before to.", 400))
+  const result = await getHistoricalTelemetry(device, { from, to, groupBy })
+  return res.status(200).json({
+    success: true,
+    deviceType: device.type,
+    deviceNumber: device.serialNumber,
+    from: range.start.toISOString(),
+    to: range.end.toISOString(),
+    groupBy,
+    points: result.points,
+    summary: result.summary,
+    source: result.source,
+    coverageComplete: result.coverageComplete,
+    pagesScanned: result.pagesScanned,
+    truncated: result.truncated,
+  })
 }
 
 /**
- * @desc Get analytic sensor data (alias for historical analytics)
- * @route GET /api/sensor/analytic-data
+ * @desc Legacy route aliases use the same platform-owned bucket contract for
+ *       native and externally mirrored devices.
  */
 exports.getAnalyticSensorData = asyncHandler(async (req, res, next) => {
-  // The app-facing API uses deviceNumber; externalApiService maps it to deviceNo.
-  const deviceType = req.query.deviceType;
-  const deviceNumber = req.query.deviceNumber;
-  const period = req.query.period || 'daily';
+  const { deviceNumber, startDate } = req.query
+  if (!deviceNumber || !startDate) return next(new ErrorResponse("Missing required parameters: deviceNumber, startDate", 400))
+  return exports.getHistoricalAnalytics(req, res, next)
+})
 
-  // Add validation for the required startDate parameter
-  if (!deviceType || !req.query.startDate) {
-    return next(new ErrorResponse("Missing required parameters: deviceType, startDate", 400));
-  }
-  if (!(await ensureDeviceAccess(req, deviceNumber))) return next(new ErrorResponse("Device access denied", 403))
-
-  // Pass these parameters to the main historical analytics handler
-  req.query.deviceType = deviceType;
-  req.query.deviceNumber = deviceNumber;
-  req.query.period = period;
-
-  return exports.getHistoricalAnalytics(req, res, next);
-});
-
-
-/**
- * @desc Get current period analytics by fetching from external API
- * @route GET /api/sensor/historical-analytics?deviceType=...&deviceNumber=...&period=...
- */
 exports.getHistoricalAnalytics = asyncHandler(async (req, res, next) => {
-  const { deviceType, deviceNumber, period = 'daily', startDate } = req.query;
-
-  // Add validation for required parameters
-  if (!deviceType || !startDate) {
-    return next(new ErrorResponse("Missing required parameters: deviceType, startDate", 400));
+  const { deviceNumber, period = "daily", startDate } = req.query
+  if (!deviceNumber || !startDate) return next(new ErrorResponse("Missing required parameters: deviceNumber, startDate", 400))
+  const normalizedPeriod = String(period).toLowerCase()
+  if (!["daily", "weekly", "monthly"].includes(normalizedPeriod)) {
+    return next(new ErrorResponse("Invalid period. Use daily, weekly, or monthly.", 400))
   }
-  if (!(await ensureDeviceAccess(req, deviceNumber))) return next(new ErrorResponse("Device access denied", 403))
+  const device = await Device.findOne({ serialNumber: String(deviceNumber || "").trim().toUpperCase() })
+  if (!device) return next(new ErrorResponse("Device not found", 404))
+  if (!(await ensureDeviceAccess(req, device))) return next(new ErrorResponse("Device access denied", 403))
 
-  // Validate the date format
-  const startDateObj = new Date(startDate);
-  if (isNaN(startDateObj.getTime())) {
-    return next(new ErrorResponse("Invalid date format for startDate. Use ISO 8601 format.", 400));
-  }
+  const start = new Date(startDate)
+  if (Number.isNaN(start.getTime())) return next(new ErrorResponse("Invalid startDate. Use an ISO date.", 400))
 
-  const validPeriods = ['daily', 'weekly', 'monthly'];
-  if (!validPeriods.includes(period.toLowerCase())) {
-    return next(new ErrorResponse("Invalid period. Use 'daily', 'weekly', or 'monthly'.", 400));
-  }
-
-  // Define the options for the external API call
-  const apiOptions = {
-    startDate: startDateObj.toISOString().split('T')[0],
-    deviceType,
-    deviceNumber,
-    period: period.toUpperCase(),
-  };
-
-  // Fetch pre-aggregated data from the external API based on the period
-  const externalData = await externalApiService.getAnalyticsData(apiOptions);
-
-  if (!externalData || !externalData.data || Object.keys(externalData.data).length === 0) {
-    return next(new ErrorResponse(`No data found for the ${period} period.`, 404));
-  }
-
-  res.status(200).json({
-    success: true,
-    deviceType,
-    deviceNumber,
-    period,
-    data: externalData.data.analytics.periodic,
-    summary: externalData.data.analytics.overall,
-    source: "external_api"
-  });
-});
+  const from = start.toISOString().slice(0, 10)
+  const to = new Date().toISOString().slice(0, 10)
+  const groupBy = normalizedPeriod === "daily" ? "hour" : "day"
+  return sendPlatformRange(req, res, next, device, from, to, groupBy)
+})
 
 /**
- * @desc Get historical data with date range support by fetching from external API
  * @route GET /api/sensor/historical-range?deviceType=...&deviceNumber=...&from=...&to=...&groupBy=...
+ * @desc Returns time-bucketed metrics with real bucket times and sample counts.
  */
 exports.getHistoricalRange = asyncHandler(async (req, res, next) => {
-  const { deviceType, deviceNumber, from, to, groupBy = 'day' } = req.query;
+  const { deviceNumber, from, to, groupBy = "day" } = req.query
+  if (!deviceNumber) return next(new ErrorResponse("Missing required parameter: deviceNumber", 400))
+  if (!from || !to) return next(new ErrorResponse("Missing required parameters: from and to dates", 400))
+  const normalizedGroup = String(groupBy).toLowerCase()
+  if (!VALID_GROUPS.has(normalizedGroup)) return next(new ErrorResponse("Invalid groupBy. Use hour, day, week, or month.", 400))
+  const range = parseRange(from, to)
+  if (!range) return next(new ErrorResponse("Invalid date range. Use YYYY-MM-DD dates with from on or before to.", 400))
+  const device = await Device.findOne({ serialNumber: String(deviceNumber).trim().toUpperCase() })
+  if (!device) return next(new ErrorResponse("Device not found", 404))
+  if (!(await ensureDeviceAccess(req, device))) return next(new ErrorResponse("Device access denied", 403))
+  if (!device.isActive) return next(new ErrorResponse("Device is disabled", 403))
 
-  if (!deviceType) {
-    return next(new ErrorResponse("Missing required parameter: deviceType", 400));
-  }
-  if (!["day", "week", "month"].includes(String(groupBy).toLowerCase())) return next(new ErrorResponse("Invalid groupBy parameter. Use day, week, or month.", 400));
-  if (!(await ensureDeviceAccess(req, deviceNumber))) return next(new ErrorResponse("Device access denied", 403))
-  
-  if (!from || !to) {
-    return next(new ErrorResponse("Missing required parameters: from and to dates", 400));
-  }
-
-  const startDate = new Date(from);
-  const endDate = new Date(to);
-
-  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-    return next(new ErrorResponse("Invalid date format. Use ISO 8601 format.", 400));
-  }
-
-  if (startDate > endDate) return next(new ErrorResponse("from must be on or before to", 400));
-
-  // Raw readings are the only source that can honor both ends of a custom range.
-  // The upstream analytics contract accepts startDate + period, but no endDate.
-  const device = await Device.findOne({ serialNumber: deviceNumber });
-  if (!device) return next(new ErrorResponse("Device not found", 404));
-  const startInclusive = new Date(from);
-  const endExclusive = new Date(to);
-  endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
-  const rangeFilter = {
-    deviceId: device._id,
-    timestamp: { $gte: startInclusive, $lt: endExclusive },
-  };
-  const existingCount = await SensorData.countDocuments(rangeFilter);
-  // Skip the slow global upstream scan when this interval is already mirrored locally.
-  const backfill = existingCount || device.dataSource === "native"
-    ? { pagesScanned: 0, coverageComplete: device.dataSource === "native" ? true : null }
-    : await sensorDataService.backfillExternalRange(device, from, to);
-  const readings = await SensorData.find(rangeFilter).sort({ timestamp: 1 }).limit(10000).lean();
-  const parameter = deviceType.toLowerCase().startsWith("level") ? "level" : null;
-  const values = readings.map((reading) => parameter ? reading[parameter] : null).filter((value) => Number.isFinite(value));
-  const responseSource = device.dataSource === "native" ? "native_database" : "external_api_mirror";
-  if (!readings.length) return res.status(200).json({ success: true, deviceType, deviceNumber, groupBy, data: { levels: [] }, summary: null, points: [], source: responseSource, coverageComplete: backfill.coverageComplete });
-  const points = readings.filter((reading) => parameter ? Number.isFinite(reading[parameter]) : Number.isFinite(reading.temperature)).map((reading) => ({ timestamp: reading.timestamp, value: parameter ? reading[parameter] : reading.temperature, deviceType: reading.sensorType }));
-  const summary = values.length ? { maxLevel: Math.max(...values), minLevel: Math.min(...values), avgLevel: values.reduce((sum, value) => sum + value, 0) / values.length } : null;
-  return res.status(200).json({ success: true, deviceType, deviceNumber, groupBy, data: { levels: points.map((point) => point.value) }, summary, points, source: responseSource, coverageComplete: backfill.coverageComplete });
-});
+  const result = await getHistoricalTelemetry(device, { from, to, groupBy: normalizedGroup })
+  return res.status(200).json({
+    success: true,
+    deviceType: device.type,
+    deviceNumber: device.serialNumber,
+    from: range.start.toISOString(),
+    to: range.end.toISOString(),
+    groupBy: normalizedGroup,
+    points: result.points,
+    summary: result.summary,
+    source: result.source,
+    coverageComplete: result.coverageComplete,
+    pagesScanned: result.pagesScanned,
+    truncated: result.truncated,
+  })
+})

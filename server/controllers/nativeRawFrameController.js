@@ -40,7 +40,10 @@ const ingestRawFrame = asyncHandler(async (req, res) => {
     ...measurements,
   })
 
-  await Device.updateOne({ _id: device._id }, { $set: { lastSeen: new Date(), status: "online" } })
+  await Device.updateOne(
+    { _id: device._id },
+    { $set: { lastSeen: new Date(), status: device.status === "maintenance" ? "maintenance" : "online" } },
+  )
   setImmediate(() => {
     require("../services/sensorDataProcessor").processSensorData(reading.toObject(), device).catch((error) => {
       console.error("Native reading alert processing failed:", error.message)
