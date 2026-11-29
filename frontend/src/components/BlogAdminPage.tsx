@@ -236,15 +236,15 @@ export default function BlogAdminPage() {
 
   return (
     <div className="site-page public-blog-page blog-admin-page min-h-screen p-4">
-      <div className="max-w-6xl mx-auto">
+      <div className="blog-admin-container max-w-6xl mx-auto">
         {/* Header */}
-        <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
-          <div className="flex justify-between items-center">
+        <div className="blog-admin-panel blog-admin-header bg-white rounded-2xl shadow-lg p-6 mb-6">
+          <div className="blog-admin-header-row">
             <div>
               <h1 className="text-3xl font-bold text-gray-900">Blog Management</h1>
               <p className="text-gray-600 mt-1">Create and manage your blog posts</p>
               {stats && (
-                <div className="flex gap-4 mt-3 text-sm text-gray-500">
+                <div className="blog-admin-stats flex gap-4 mt-3 text-sm text-gray-500">
                   <span>Total: {stats.totalPosts}</span>
                   <span>Published: {stats.publishedPosts}</span>
                   <span>Drafts: {stats.draftPosts}</span>
@@ -252,7 +252,7 @@ export default function BlogAdminPage() {
                 </div>
               )}
             </div>
-            <div className="flex gap-3">
+            <div className="blog-admin-actions flex gap-3">
               <button
                 onClick={exportPosts}
                 className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
@@ -276,11 +276,11 @@ export default function BlogAdminPage() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-2xl shadow-lg p-6 mb-6"
+            className="blog-admin-panel blog-admin-editor bg-white rounded-2xl shadow-lg p-6 mb-6"
           >
-            <div className="flex justify-between items-center mb-6">
+            <div className="blog-admin-editor-header flex justify-between items-center mb-6">
               <h2 className="text-xl font-semibold">{editingPost ? "Edit Post" : "Create New Post"}</h2>
-              <div className="flex gap-3">
+              <div className="blog-admin-actions flex gap-3">
                 <button
                   type="submit"
                   form="blog-form"
@@ -393,7 +393,7 @@ export default function BlogAdminPage() {
                 />
               </div>
 
-              <div className="mt-6 flex gap-6">
+              <div className="blog-admin-checkboxes mt-6 flex gap-6">
                 <label className="flex items-center">
                   <input
                     type="checkbox"
@@ -420,7 +420,7 @@ export default function BlogAdminPage() {
         )}
 
         {/* Posts List */}
-        <div className="bg-white rounded-2xl shadow-lg p-6">
+        <div className="blog-admin-panel blog-admin-posts bg-white rounded-2xl shadow-lg p-6">
           <h2 className="text-xl font-semibold mb-6">Blog Posts ({posts.length})</h2>
           {posts.length === 0 ? (
             <div className="text-center py-12">
@@ -434,7 +434,7 @@ export default function BlogAdminPage() {
                   key={post._id}
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  className="border border-gray-200 rounded-xl p-4 hover:shadow-lg transition-shadow"
+                  className="blog-admin-post-card border border-gray-200 rounded-xl p-4 hover:shadow-lg transition-shadow"
                 >
                   <div className="flex justify-between items-start mb-3">
                     <div className="flex gap-2 flex-wrap">
@@ -476,7 +476,7 @@ export default function BlogAdminPage() {
                     <h3 className="font-semibold text-gray-900 line-clamp-2 mb-2">{post.title}</h3>
                     <p className="text-sm text-gray-600 line-clamp-2">{post.excerpt}</p>
                   </div>
-                  <div className="flex items-center justify-between text-xs text-gray-500">
+                  <div className="blog-admin-post-meta flex items-center justify-between text-xs text-gray-500">
                     <div className="flex items-center gap-1">
                       <User className="w-3 h-3" />
                       {post.author}

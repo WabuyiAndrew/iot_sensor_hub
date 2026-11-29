@@ -34,6 +34,7 @@ Use the [documentation index](docs/README.md) to choose the right guide:
 - [Mounted API route reference](docs/route-reference.md)
 - [Render deployment](docs/deployment.md) · [operations runbook](docs/operations-runbook.md)
 - [Security and production readiness](docs/security-and-readiness.md)
+- [Scalability assessment and deployment requirements](docs/scalability.md)
 
 ## Local development
 

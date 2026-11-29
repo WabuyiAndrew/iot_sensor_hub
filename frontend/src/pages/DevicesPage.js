@@ -90,6 +90,9 @@ const normalizeStatus = (status) => {
 
 function DevicePage() {
   const [devices, setDevices] = useState([])
+  const [devicePage, setDevicePage] = useState(1)
+  const [devicePageCount, setDevicePageCount] = useState(1)
+  const pageSize = 50
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [cookies] = useCookies(["token"])
@@ -128,6 +131,7 @@ function DevicePage() {
   const [isDeleting, setIsDeleting] = useState(false)
 
   const [searchTerm, setSearchTerm] = useState("")
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("")
   const [viewMode, setViewMode] = useState("list")
   const [sortBy, setSortBy] = useState("name")
   const [sortOrder, setSortOrder] = useState("asc")
@@ -165,8 +169,13 @@ function DevicePage() {
     return () => observer.disconnect()
   }, [])
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearchTerm(searchTerm.trim()), 250)
+    return () => clearTimeout(timer)
+  }, [searchTerm])
+
   const fetchDevices = useCallback(
-    async (search = "", type = "all", status = "all", sortByField = "createdAt", sortOrderField = "desc") => {
+    async (search = "", type = "all", status = "all", sortByField = "createdAt", sortOrderField = "desc", page = 1) => {
       setLoading(true);
       setError(null);
 
@@ -178,14 +187,15 @@ function DevicePage() {
           headers: {
             Authorization: `Bearer ${cookies.token}`,
           },
-          // The params object is only relevant for the 'admin' endpoint
-          params: userRole === "admin" ? {
+          params: {
+            page,
+            limit: pageSize,
             search,
             type: type !== "all" ? deviceTypeMap[type] || type : undefined,
             status: status !== "all" ? status : undefined,
             sortBy: sortByField,
             sortOrder: sortOrderField,
-          } : {},
+          },
         });
 
         const normalizedDevices = Array.isArray(response.data.data)
@@ -196,6 +206,7 @@ function DevicePage() {
           : [];
 
         setDevices(normalizedDevices);
+        setDevicePageCount(Math.max(1, response.data.totalPages || 1))
       } catch (err) {
         console.error("Error fetching devices:", err.response?.data || err.message);
         const errorMessage = userRole === "admin"
@@ -209,20 +220,21 @@ function DevicePage() {
         setLoading(false);
       }
     },
-    [cookies.token, userRole] // Add userRole to the dependency array
+    [cookies.token, userRole]
   );
 
   useEffect(() => {
     if (cookies.token) {
-      fetchDevices(searchTerm, filterType, filterStatus, sortBy, sortOrder)
+      fetchDevices(debouncedSearchTerm, filterType, filterStatus, sortBy, sortOrder, devicePage)
     } else {
       setError("You are not authenticated. Please log in to view devices.")
       setDevices([])
       setLoading(false)
     }
-  }, [cookies.token, fetchDevices, searchTerm, filterType, filterStatus, sortBy, sortOrder])
+  }, [cookies.token, fetchDevices, debouncedSearchTerm, filterType, filterStatus, sortBy, sortOrder, devicePage])
 
   const handleSearchChange = (e) => {
+    setDevicePage(1)
     setSearchTerm(e.target.value)
   }
 
@@ -366,7 +378,7 @@ function DevicePage() {
         },
       })
       toast.success("Device deleted successfully!")
-      fetchDevices(searchTerm, filterType, filterStatus, sortBy, sortOrder)
+      fetchDevices(debouncedSearchTerm, filterType, filterStatus, sortBy, sortOrder, devicePage)
     } catch (err) {
       console.error("Error deleting device:", err.response?.data?.message || err.message)
       setError(err.response?.data?.message || "Failed to delete device. Please try again.")
@@ -440,7 +452,7 @@ function DevicePage() {
         toast.success(`Device "${dataToSend.name}" added successfully!`)
       }
       setIsModalOpen(false)
-      fetchDevices(searchTerm, filterType, filterStatus, sortBy, sortOrder)
+      fetchDevices(debouncedSearchTerm, filterType, filterStatus, sortBy, sortOrder, devicePage)
     } catch (err) {
       console.error("Error saving device:", err.response?.data || err.message)
       const backendErrorMessage =
@@ -575,7 +587,7 @@ function DevicePage() {
               {/* Type Filter */}
               <select
                 value={filterType}
-                onChange={(e) => setFilterType(e.target.value)}
+                onChange={(e) => { setDevicePage(1); setFilterType(e.target.value) }}
                 className="w-full min-w-0 px-2 sm:px-4 py-3 sm:py-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
                 aria-label="Filter devices by type"
               >
@@ -590,7 +602,7 @@ function DevicePage() {
               {/* Status Filter */}
               <select
                 value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
+                onChange={(e) => { setDevicePage(1); setFilterStatus(e.target.value) }}
                 className="w-full min-w-0 px-2 sm:px-4 py-3 sm:py-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
                 aria-label="Filter devices by status"
               >
@@ -603,7 +615,7 @@ function DevicePage() {
               {/* Sort */}
               <select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
+                onChange={(e) => { setDevicePage(1); setSortBy(e.target.value) }}
                 className="w-full min-w-0 px-2 sm:px-4 py-3 sm:py-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
                 aria-label="Sort devices by"
               >
@@ -614,7 +626,7 @@ function DevicePage() {
               </select>
 
               <button
-                onClick={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
+                onClick={() => { setDevicePage(1); setSortOrder(sortOrder === "asc" ? "desc" : "asc") }}
                 className="p-2 bg-white/70 dark:bg-gray-700/70 backdrop-blur-sm border border-gray-300 dark:border-gray-600 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors duration-200"
                 aria-label={`Sort ${sortOrder === "asc" ? "descending" : "ascending"}`}
               >
@@ -937,6 +949,23 @@ function DevicePage() {
                   })}
                 </tbody>
               </table>
+            </div>
+          </div>
+          <div className="mt-4 flex items-center justify-between gap-3 text-sm text-gray-600 dark:text-gray-300">
+            <span>Page {devicePage} of {devicePageCount}</span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDevicePage((page) => Math.max(1, page - 1))}
+                disabled={devicePage <= 1 || loading}
+                className="rounded-lg border border-gray-300 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600"
+              >Previous</button>
+              <button
+                type="button"
+                onClick={() => setDevicePage((page) => Math.min(devicePageCount, page + 1))}
+                disabled={devicePage >= devicePageCount || loading}
+                className="rounded-lg border border-gray-300 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600"
+              >Next</button>
             </div>
           </div>
           </>

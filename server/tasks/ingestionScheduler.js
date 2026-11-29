@@ -4,6 +4,7 @@ const SensorData = require("../models/SensorData")
 const Analytics = require("../models/Analytics")
 const Device = require("../models/Device")
 const sensorDataService = require("../services/sensorDataService")
+const { runWithLease } = require("../services/distributedLease")
 
 // Try to import external API service with fallback
 let externalApiService = null
@@ -50,11 +51,13 @@ const isExternalFailureCoolingDown = (key) => {
 
 const logExternalFailure = (key, error) => {
   const now = Date.now()
-  const lastLoggedAt = externalFailureLogTimes.get(key) || 0
-  if (now - lastLoggedAt < EXTERNAL_FAILURE_COOLDOWN_MS) return
   externalFailureLogTimes.set(key, now)
-  logger.warn("External data source is temporarily unavailable", {
-    source: key,
+  const signature = `failure:${error.code || "EXTERNAL_API_ERROR"}:${error.causeCode || error.message}`
+  const lastLoggedAt = externalFailureLogTimes.get(signature) || 0
+  if (now - lastLoggedAt < EXTERNAL_FAILURE_COOLDOWN_MS) return
+  externalFailureLogTimes.set(signature, now)
+  logger.warn("External API sync is temporarily unavailable", {
+    source: "external-api",
     code: error.code || "EXTERNAL_API_ERROR",
     cause: error.causeCode,
     message: error.message,
@@ -81,7 +84,7 @@ function mapExternalDataToLocalSchema(rawDataPoint, deviceId, deviceSerialNumber
  * This function fetches the current status of all devices from the external API
  * and updates the local Device records to cache this information
  */
-const syncDeviceStatusFromExternalAPI = async () => {
+const syncDeviceStatusFromExternalAPIUnlocked = async () => {
   // Check if device status sync should be skipped
   if (process.env.SKIP_DEVICE_STATUS_SYNC === 'true') {
     return
@@ -113,37 +116,40 @@ const syncDeviceStatusFromExternalAPI = async () => {
       return
     }
 
-    // Step 3: Call external API to get device status
-    let deviceStatusData = []
+    // Keep the comma-separated status request below practical URL limits.
+    const deviceStatusData = []
     const maxRetries = 3
-    let fetchSuccess = false
+    let fetchSuccess = true
 
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      try {
-        const result = await externalApiService.getDeviceStatus(deviceSerialNumbers)
-        const data = result?.data
-        deviceStatusData = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : []
-        externalFailureLogTimes.delete("device-status")
-        fetchSuccess = true
-        break
-      } catch (error) {
-        if (attempt === maxRetries || error.retryable === false) {
-          logExternalFailure("device-status", error)
+    for (let offset = 0; offset < deviceSerialNumbers.length; offset += 100) {
+      const serialBatch = deviceSerialNumbers.slice(offset, offset + 100)
+      let batchData = null
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          const result = await externalApiService.getDeviceStatus(serialBatch)
+          const data = result?.data
+          batchData = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : []
           break
-        }
-
-        if (attempt < maxRetries) {
-          const delay = 1000 * Math.pow(2, attempt - 1)
-          await new Promise((res) => setTimeout(res, delay))
+        } catch (error) {
+          if (attempt === maxRetries || error.retryable === false) {
+            logExternalFailure("device-status", error)
+            break
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1000 * Math.pow(2, attempt - 1)))
         }
       }
+      if (!batchData) {
+        fetchSuccess = false
+        break
+      }
+      deviceStatusData.push(...batchData)
     }
 
     if (!fetchSuccess) {
-      // Don't mark all devices as unknown, just update the lastStatusCheck
-      await Device.updateMany({}, { lastStatusCheck: new Date() })
+      // A failed upstream poll is not evidence that devices are offline.
       return
     }
+    externalFailureLogTimes.delete("device-status")
 
     // Step 4: Process the status data and update local database
     let devicesUpdated = 0
@@ -152,7 +158,7 @@ const syncDeviceStatusFromExternalAPI = async () => {
     const statusMap = new Map()
     deviceStatusData.forEach((statusEntry) => {
       if (statusEntry.deviceNumber) {
-        statusMap.set(statusEntry.deviceNumber, {
+        statusMap.set(String(statusEntry.deviceNumber).trim().toUpperCase(), {
           status: statusEntry.status === "ON" ? "online" : statusEntry.status === "OFF" ? "offline" : undefined,
           // Status polls report current state, not the device's last telemetry time.
           lastSeen: statusEntry.lastSeen ? new Date(statusEntry.lastSeen) : undefined,
@@ -164,46 +170,30 @@ const syncDeviceStatusFromExternalAPI = async () => {
       }
     })
 
+    const checkedAt = new Date()
+    const statusUpdates = []
     for (const device of localDevices) {
-      try {
-        const externalStatus = statusMap.get(device.serialNumber)
-
-        if (externalStatus) {
-          const updateData = { lastStatusCheck: new Date() }
-          if (device.status !== "maintenance" && externalStatus.status) updateData.status = externalStatus.status
-          if (externalStatus.lastSeen && !Number.isNaN(externalStatus.lastSeen.getTime())) updateData.lastSeen = externalStatus.lastSeen
-
-          if (externalStatus.batteryLevel !== undefined) {
-            updateData.batteryLevel = externalStatus.batteryLevel
-          }
-          if (externalStatus.signalStrength !== undefined) {
-            updateData.signalStrength = externalStatus.signalStrength
-          }
-          if (externalStatus.firmware) {
-            updateData.firmware = externalStatus.firmware
-          }
-          if (externalStatus.location) {
-            updateData.location = externalStatus.location
-          }
-
-          await Device.findByIdAndUpdate(device._id, updateData)
-          if (externalStatus.status && device.status !== externalStatus.status && device.status !== "maintenance") {
-            devicesUpdated++
-          }
-        } else {
-          devicesNotFound++
-          await Device.findByIdAndUpdate(device._id, {
-            ...(device.status === "maintenance" ? {} : { status: "offline" }),
-            lastStatusCheck: new Date(),
-          })
+      const externalStatus = statusMap.get(String(device.serialNumber).trim().toUpperCase())
+      let updateData
+      if (externalStatus) {
+        updateData = { lastStatusCheck: checkedAt }
+        if (device.status !== "maintenance" && externalStatus.status) updateData.status = externalStatus.status
+        if (externalStatus.lastSeen && !Number.isNaN(externalStatus.lastSeen.getTime())) updateData.lastSeen = externalStatus.lastSeen
+        if (externalStatus.batteryLevel !== undefined) updateData.batteryLevel = externalStatus.batteryLevel
+        if (externalStatus.signalStrength !== undefined) updateData.signalStrength = externalStatus.signalStrength
+        if (externalStatus.firmware) updateData.firmware = externalStatus.firmware
+        if (externalStatus.location) updateData.location = externalStatus.location
+        if (externalStatus.status && device.status !== externalStatus.status && device.status !== "maintenance") devicesUpdated++
+      } else {
+        devicesNotFound++
+        updateData = {
+          ...(device.status === "maintenance" ? {} : { status: "offline" }),
+          lastStatusCheck: checkedAt,
         }
-      } catch (updateError) {
-        logger.warn("Could not update device from external status", {
-          deviceNumber: device.serialNumber,
-          error: updateError.message,
-        })
       }
+      statusUpdates.push({ updateOne: { filter: { _id: device._id }, update: { $set: updateData } } })
     }
+    if (statusUpdates.length) await Device.bulkWrite(statusUpdates, { ordered: false })
 
     const processingTimeMs = (Date.now() - startTime).toFixed(0)
     if (devicesUpdated > 0) {
@@ -226,7 +216,12 @@ const syncDeviceStatusFromExternalAPI = async () => {
   }
 }
 
-const syncNativeDeviceLiveness = async () => {
+const syncDeviceStatusFromExternalAPI = async () => {
+  const result = await runWithLease("external-device-status-sync", syncDeviceStatusFromExternalAPIUnlocked)
+  return result.acquired ? result.value : undefined
+}
+
+const syncNativeDeviceLivenessUnlocked = async () => {
   const timeoutSeconds = Math.max(60, Number.parseInt(process.env.NATIVE_DEVICE_OFFLINE_AFTER_SECONDS, 10) || 300)
   const staleBefore = new Date(Date.now() - timeoutSeconds * 1000)
   const result = await Device.updateMany(
@@ -238,7 +233,12 @@ const syncNativeDeviceLiveness = async () => {
   }
 }
 
-const fetchAndDistributeRawData = async () => {
+const syncNativeDeviceLiveness = async () => {
+  const result = await runWithLease("native-device-liveness", syncNativeDeviceLivenessUnlocked)
+  return result.acquired ? result.value : undefined
+}
+
+const fetchAndDistributeRawDataUnlocked = async () => {
   if (!externalApiService) {
     return
   }
@@ -263,16 +263,22 @@ const fetchAndDistributeRawData = async () => {
     let devicesWithNewData = 0
     const maxRetries = 3
     const pageSize = 500
-    const deviceStates = await Promise.all(localDevices.map(async (device) => {
-      const latestRecord = await SensorData.findOne({ sensorId: device.serialNumber }).sort({ timestamp: -1 }).lean()
+    const serialNumbers = localDevices.map((device) => String(device.serialNumber).trim().toUpperCase())
+    const latestRecords = await SensorData.aggregate([
+      { $match: { sensorId: { $in: serialNumbers } } },
+      { $sort: { timestamp: -1 } },
+      { $group: { _id: "$sensorId", timestamp: { $first: "$timestamp" } } },
+    ]).option({ maxTimeMS: 15000 })
+    const latestBySerial = new Map(latestRecords.map((record) => [record._id, record.timestamp]))
+    const deviceStates = localDevices.map((device) => {
       return {
         device,
-        lastTimestamp: latestRecord?.timestamp || null,
+        lastTimestamp: latestBySerial.get(String(device.serialNumber).trim().toUpperCase()) || null,
         normalizedSerial: String(device.serialNumber).trim().toUpperCase(),
         records: [],
         scanComplete: false,
       }
-    }))
+    })
 
     let page = 0
     let totalPages = Infinity
@@ -303,12 +309,17 @@ const fetchAndDistributeRawData = async () => {
 
       if (pageRecords.length === 0) break
 
+      const recordsBySerial = new Map()
+      for (const record of pageRecords) {
+        const serial = String(record.deviceNumber || "").trim().toUpperCase()
+        if (!recordsBySerial.has(serial)) recordsBySerial.set(serial, [])
+        recordsBySerial.get(serial).push(record)
+      }
+
       for (const state of deviceStates) {
         if (state.scanComplete) continue
 
-        const matchingRecords = pageRecords.filter((record) =>
-          String(record.deviceNumber || "").trim().toUpperCase() === state.normalizedSerial,
-        )
+        const matchingRecords = recordsBySerial.get(state.normalizedSerial) || []
         state.records.push(...matchingRecords)
 
         if (!state.lastTimestamp) {
@@ -352,25 +363,19 @@ const fetchAndDistributeRawData = async () => {
         return !lastTimestamp || timestamp > lastTimestamp
       })
 
-      const existingTimestamps = newerRecords.length
-        ? await SensorData.find({
-            sensorId: device.serialNumber,
-            timestamp: { $in: newerRecords.map((record) => new Date(record.dateCreated || record.timestamp)) },
-          }, { timestamp: 1 })
-        : []
-      const existingTimestampsSet = new Set(existingTimestamps.map((record) => record.timestamp.toISOString()))
-      const recordsToInsert = newerRecords.filter((record) => {
-        const timestamp = new Date(record.dateCreated || record.timestamp).toISOString()
-        if (existingTimestampsSet.has(timestamp)) {
-          return false
-        }
-        return true
-      }).map((record) => mapExternalDataToLocalSchema(record, device._id, device.serialNumber))
+      const recordsToInsert = newerRecords.map((record) => mapExternalDataToLocalSchema(record, device._id, device.serialNumber))
 
       if (recordsToInsert.length > 0) {
-        await SensorData.insertMany(recordsToInsert)
-        totalInserted += recordsToInsert.length
-        devicesWithNewData++
+        const result = await SensorData.bulkWrite(recordsToInsert.map((record) => ({
+          updateOne: {
+            filter: { ingestionKey: record.ingestionKey },
+            update: { $setOnInsert: record },
+            upsert: true,
+          },
+        })), { ordered: false })
+        const inserted = result.upsertedCount || 0
+        totalInserted += inserted
+        if (inserted > 0) devicesWithNewData++
       }
     }
 
@@ -389,195 +394,99 @@ const fetchAndDistributeRawData = async () => {
   }
 }
 
-const processRawSensorData = async () => {
-  try {
-
-    const latestAnalytics = await Analytics.findOne()
-      .sort({ timestamp: -1 })
-      .select("timestamp")
-      .lean()
-      .maxTimeMS(10000)
-
-    const fromDate =
-      latestAnalytics && latestAnalytics.timestamp
-        ? new Date(latestAnalytics.timestamp.getTime() + 1)
-        : new Date(Date.now() - 24 * 60 * 60 * 1000)
-
-    const unprocessedData = await SensorData.find({
-      timestamp: { $gte: fromDate },
-      createdAt: { $lte: new Date() },
-    })
-      .sort({ timestamp: 1 })
-      .limit(1000)
-      .lean()
-      .maxTimeMS(15000)
-
-    if (unprocessedData.length === 0) {
-      return
-    }
-
-    const deviceGroups = {}
-
-    unprocessedData.forEach((reading) => {
-      if (!deviceGroups[reading.deviceId]) {
-        deviceGroups[reading.deviceId] = []
-      }
-      deviceGroups[reading.deviceId].push(reading)
-    })
-
-    let processedCount = 0
-
-    for (const [deviceId, readings] of Object.entries(deviceGroups)) {
-      try {
-        const device = await Device.findById(deviceId)
-          .select("name type serialNumber assignedToUser")
-          .lean()
-          .maxTimeMS(8000)
-
-        if (!device) {
-          logger.warn("Device not found during processing", { deviceId })
-          continue
-        }
-
-        for (const reading of readings) {
-          const analyticsData = {
-            deviceId: reading.deviceId,
-            deviceType: device.type,
-            timestamp: reading.timestamp,
-            rawData: reading,
-            metrics: {},
-          }
-
-          if (reading.temperature !== undefined) {
-            analyticsData.metrics.temperature = {
-              value: reading.temperature,
-              unit: "celsius",
-              quality: reading.temperature_quality || "good",
-            }
-          }
-
-          if (reading.humidity !== undefined) {
-            analyticsData.metrics.humidity = {
-              value: reading.humidity,
-              unit: "percentage",
-              quality: reading.humidity_quality || "good",
-            }
-          }
-
-          if (reading.atmosphericPressure !== undefined) {
-            analyticsData.metrics.pressure = {
-              value: reading.atmosphericPressure,
-              unit: "mbar",
-              quality: reading.pressure_quality || "good",
-            }
-          }
-
-          if (reading.pm25 !== undefined) {
-            analyticsData.metrics.pm25 = {
-              value: reading.pm25,
-              unit: "ug/m³",
-              quality: reading.pm25_quality || "good",
-            }
-          }
-
-          if (reading.pm10 !== undefined) {
-            analyticsData.metrics.pm10 = {
-              value: reading.pm10,
-              unit: "ug/m³",
-              quality: reading.pm10_quality || "good",
-            }
-          }
-
-          if (reading.windSpeed !== undefined) {
-            analyticsData.metrics.windSpeed = {
-              value: reading.windSpeed,
-              unit: "m/s",
-              quality: reading.wind_quality || "good",
-            }
-          }
-
-          if (reading.windDir !== undefined) {
-            analyticsData.metrics.windDirection = {
-              value: reading.windDir,
-              unit: "degrees",
-              quality: reading.wind_quality || "good",
-            }
-          }
-
-          if (reading.rainfall !== undefined) {
-            analyticsData.metrics.rainfall = {
-              value: reading.rainfall,
-              unit: "mm",
-              quality: reading.rain_quality || "good",
-            }
-          }
-
-          if (reading.totalSolarRadiation !== undefined) {
-            analyticsData.metrics.solarRadiation = {
-              value: reading.totalSolarRadiation,
-              unit: "W/m²",
-              quality: reading.level_quality || "good",
-            }
-          }
-
-          if (reading.level !== undefined) {
-            analyticsData.metrics.level = {
-              value: reading.level,
-              unit: "M",
-              quality: reading.solar_quality || "good",
-            }
-          }
-
-          if (reading.signalStrength !== undefined) {
-            analyticsData.metrics.connectivity = {
-              signalStrength: reading.signalStrength,
-              quality: reading.signal_quality || "good",
-            }
-          }
-
-          
-
-          const qualityFactors = []
-          Object.values(analyticsData.metrics).forEach((metric) => {
-            if (metric.quality) {
-              qualityFactors.push(metric.quality === "good" ? 100 : metric.quality === "fair" ? 70 : 30)
-            }
-          })
-
-          analyticsData.dataQuality =
-            qualityFactors.length > 0
-              ? Math.round(qualityFactors.reduce((a, b) => a + b, 0) / qualityFactors.length)
-              : 100
-
-          try {
-            await Analytics.create(analyticsData)
-            processedCount++
-          } catch (createError) {
-            if (createError.code !== 11000) throw createError
-          }
-        }
-
-      } catch (deviceError) {
-        logger.error("Error processing device data", {
-          deviceId,
-          error: deviceError.message,
-        })
-      }
-    }
-
-    if (processedCount > 0) logger.info("Sensor data processing completed", { processedCount })
-  } catch (error) {
-    logger.error("Raw sensor data processing failed", { error: error.message })
-  }
+const fetchAndDistributeRawData = async () => {
+  const result = await runWithLease("external-sensor-data-ingestion", fetchAndDistributeRawDataUnlocked)
+  return result.acquired ? result.value : undefined
 }
 
-const cleanupOldData = async () => {
+const processRawSensorDataUnlocked = async () => {
+  const batchSize = Math.min(5000, Math.max(100, Number.parseInt(process.env.ANALYTICS_BATCH_SIZE, 10) || 1000))
+  const readings = await SensorData.find({ processedForAnalytics: { $in: [false, null] } })
+    .sort({ createdAt: 1, _id: 1 })
+    .limit(batchSize)
+    .lean()
+    .maxTimeMS(15000)
+  if (!readings.length) return
+
+  const deviceIds = [...new Set(readings.map((reading) => String(reading.deviceId))) ]
+  const devices = await Device.find({ _id: { $in: deviceIds } })
+    .select("name type serialNumber assignedToUser")
+    .lean()
+    .maxTimeMS(10000)
+  const devicesById = new Map(devices.map((device) => [String(device._id), device]))
+  const metricNames = {
+    atmospheric_pressure: "pressure",
+    wind_speed: "windSpeed",
+    wind_direction: "windDirection",
+    pm2_5: "pm25",
+    total_solar_radiation: "solarRadiation",
+    battery_level: "batteryLevel",
+    signal_strength: "connectivity",
+    signal_rssi_dbm: "connectivity",
+  }
+  const units = {
+    temperature: "celsius",
+    humidity: "percentage",
+    pressure: "mbar",
+    windSpeed: "m/s",
+    windDirection: "degrees",
+    rainfall: "mm",
+    solarRadiation: "W/m2",
+    level: "M",
+    batteryLevel: "percentage",
+  }
+  const operations = []
+
+  for (const reading of readings) {
+    const device = devicesById.get(String(reading.deviceId))
+    if (!device) continue
+    const metrics = {}
+    for (const [field, value] of Object.entries(sensorDataService.extractReadings(reading))) {
+      const name = metricNames[field] || field
+      metrics[name] = name === "connectivity"
+        ? { signalStrength: value, quality: "good" }
+        : { value, unit: units[name] || "unitless", quality: "good" }
+    }
+    const analytics = {
+      sensorDataId: reading._id,
+      deviceId: reading.deviceId,
+      deviceType: device.type,
+      timestamp: reading.timestamp,
+      metrics,
+      dataQuality: 100,
+    }
+    operations.push({
+      updateOne: {
+        filter: { sensorDataId: reading._id },
+        update: { $setOnInsert: analytics },
+        upsert: true,
+      },
+    })
+  }
+
+  if (operations.length) await Analytics.bulkWrite(operations, { ordered: false })
+  await SensorData.updateMany(
+    { _id: { $in: readings.map((reading) => reading._id) } },
+    { $set: { processedForAnalytics: true } },
+  ).maxTimeMS(15000)
+  logger.debug("Sensor data analytics batch processed", {
+    readings: readings.length,
+    analyticsRecords: operations.length,
+  })
+}
+const processRawSensorData = async () => {
+  const result = await runWithLease("sensor-data-processing", processRawSensorDataUnlocked)
+  return result.acquired ? result.value : undefined
+}
+
+const cleanupOldDataUnlocked = async () => {
   try {
 
     const retentionDays = Number.parseInt(process.env.DATA_RETENTION_DAYS) || 90
     const cutoffDate = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
 
-    const sensorDataCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+    const sensorRetentionDays = Math.max(1, Number.parseInt(process.env.SENSOR_DATA_RETENTION_DAYS, 10) || 30)
+    const sensorDataCutoff = new Date(Date.now() - sensorRetentionDays * 24 * 60 * 60 * 1000)
     const deletedSensorData = await SensorData.deleteMany({
       timestamp: { $lt: sensorDataCutoff },
     }).maxTimeMS(30000)
@@ -590,13 +499,19 @@ const cleanupOldData = async () => {
       deletedSensorData: deletedSensorData.deletedCount,
       deletedAnalytics: deletedAnalytics.deletedCount,
       retentionDays,
+      sensorRetentionDays,
     })
   } catch (error) {
     logger.error("Data cleanup failed", { error: error.message })
   }
 }
 
-const generateDailySummary = async () => {
+const cleanupOldData = async () => {
+  const result = await runWithLease("old-data-cleanup", cleanupOldDataUnlocked)
+  return result.acquired ? result.value : undefined
+}
+
+const generateDailySummaryUnlocked = async () => {
   try {
     const today = new Date()
     const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate())
@@ -660,6 +575,11 @@ const generateDailySummary = async () => {
   } catch (error) {
     logger.error("Daily summary generation failed", { error: error.message })
   }
+}
+
+const generateDailySummary = async () => {
+  const result = await runWithLease("daily-summary-generation", generateDailySummaryUnlocked)
+  return result.acquired ? result.value : undefined
 }
 
 const startIngestionJob = () => {
@@ -732,8 +652,12 @@ const startIngestionScheduler = () => {
   try {
     const dataProcessingJob = cron.schedule(
       "*/5 * * * *",
-      () => {
-        processRawSensorData()
+      async () => {
+        try {
+          await processRawSensorData()
+        } catch (error) {
+          logger.error("Sensor data processing job failed", { error: error.message })
+        }
       },
       {
         scheduled: false,
@@ -744,8 +668,12 @@ const startIngestionScheduler = () => {
 
     const cleanupJob = cron.schedule(
       "0 2 * * *",
-      () => {
-        cleanupOldData()
+      async () => {
+        try {
+          await cleanupOldData()
+        } catch (error) {
+          logger.error("Data cleanup job failed", { error: error.message })
+        }
       },
       {
         scheduled: false,
@@ -756,8 +684,12 @@ const startIngestionScheduler = () => {
 
     const summaryJob = cron.schedule(
       "59 23 * * *",
-      () => {
-        generateDailySummary()
+      async () => {
+        try {
+          await generateDailySummary()
+        } catch (error) {
+          logger.error("Daily summary job failed", { error: error.message })
+        }
       },
       {
         scheduled: false,

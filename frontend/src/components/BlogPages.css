@@ -304,6 +304,8 @@
 .blog-primary-link:hover { background: #bd391a; }
 
 .blog-admin-page { min-height: 100%; color: var(--ops-text, var(--blog-ink)); }
+.blog-admin-container { width: 100%; }
+.blog-admin-page .blog-admin-panel { min-width: 0; }
 .blog-admin-page .blog-admin-panel {
   border: 1px solid var(--ops-line, var(--blog-line));
   color: var(--ops-text, var(--blog-ink));
@@ -384,11 +386,32 @@
 .blog-admin-page [class~="text-purple-800"] { color: #a83b1e !important; }
 
 @media (max-width: 680px) {
-  .blog-admin-page .blog-admin-header-row { flex-direction: column; }
-  .blog-admin-page .blog-admin-actions { width: 100%; }
-  .blog-admin-page .blog-admin-actions button { flex: 1; justify-content: center; }
+  .blog-admin-page { min-height: 0 !important; padding: 0 !important; }
+  .blog-admin-page .blog-admin-header,
+  .blog-admin-page .blog-admin-editor,
+  .blog-admin-page .blog-admin-posts { margin-bottom: 12px; padding: 16px; }
+  .blog-admin-page .blog-admin-header-row { flex-direction: column; align-items: stretch; gap: 16px; }
+  .blog-admin-page .blog-admin-header h1 { font-size: 22px; line-height: 1.25; }
+  .blog-admin-page .blog-admin-actions { width: 100%; flex-wrap: wrap; }
+  .blog-admin-page .blog-admin-actions button { min-height: 40px; flex: 1 1 135px; justify-content: center; }
   .blog-admin-page .blog-admin-stats { gap: 7px 12px; }
+  .blog-admin-page .blog-admin-editor-header { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .blog-admin-page .blog-admin-editor-header h2 { font-size: 17px; }
+  .blog-admin-page .blog-admin-editor-header .blog-admin-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .blog-admin-page .blog-admin-editor form > div,
+  .blog-admin-page .blog-admin-posts .grid { grid-template-columns: minmax(0, 1fr); }
+  .blog-admin-page .blog-admin-checkboxes { flex-wrap: wrap; gap: 14px 22px; }
+  .blog-admin-page .blog-admin-post-card { min-width: 0; }
+  .blog-admin-page .blog-admin-post-meta { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
   .blog-admin-error { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-width: 380px) {
+  .blog-admin-page .blog-admin-header,
+  .blog-admin-page .blog-admin-editor,
+  .blog-admin-page .blog-admin-posts { padding: 13px; }
+  .blog-admin-page .blog-admin-editor-header .blog-admin-actions { grid-template-columns: minmax(0, 1fr); }
+  .blog-admin-page .blog-admin-actions button { flex-basis: 100%; }
 }
 
 @media (max-width: 850px) {

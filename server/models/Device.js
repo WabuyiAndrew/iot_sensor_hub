@@ -123,6 +123,11 @@ const DeviceSchema = new mongoose.Schema({
   toObject: { virtuals: true },
 });
 
+DeviceSchema.index({ assignedToUser: 1, createdAt: -1, _id: 1 }, { name: "assignedToUser_createdAt_page" })
+DeviceSchema.index({ createdAt: -1, _id: 1 }, { name: "createdAt_page" })
+DeviceSchema.index({ assignedToUser: 1, name: 1, _id: 1 }, { name: "assignedToUser_name_page" })
+DeviceSchema.index({ name: 1, _id: 1 }, { name: "name_page" })
+
 // Pre-save hook to set isTankCompatible based on device type
 DeviceSchema.pre('save', function(next) {
   const tankCompatibleTypes = [

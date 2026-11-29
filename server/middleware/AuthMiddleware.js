@@ -71,7 +71,7 @@ const userAuthMiddleware = async (req, res, next) => {
     }
 
     // Explicitly include hidden auth fields without mixing inclusion and exclusion projections.
-    const user = await User.findById(decodedToken.id).select("+lockUntil +tokenVersion").lean();
+    const user = await User.findById(decodedToken.id).select("+lockUntil +tokenVersion +lastActivityAt").lean();
 
     if (!user) {
       return next(new ErrorResponse("Forbidden: User not found.", 404, errorCodes.USER_NOT_FOUND));
@@ -83,6 +83,27 @@ const userAuthMiddleware = async (req, res, next) => {
 
     if (decodedToken.tokenVersion !== (user.tokenVersion || 0)) {
       return next(new ErrorResponse("Session expired. Please sign in again.", 401, errorCodes.INVALID_TOKEN));
+    }
+
+    const idleTimeoutMinutes = Math.max(1, Number.parseInt(process.env.SESSION_IDLE_TIMEOUT_MINUTES, 10) || 30)
+    const lastActivityAt = user.lastActivityAt || new Date((decodedToken.iat || 0) * 1000)
+    if (Date.now() - new Date(lastActivityAt).getTime() >= idleTimeoutMinutes * 60 * 1000) {
+      await User.findOneAndUpdate(
+        { _id: user._id, tokenVersion: user.tokenVersion || 0 },
+        { $inc: { tokenVersion: 1 } },
+      )
+      res.clearCookie("bonaa_session", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
+        path: "/",
+      })
+      res.clearCookie("token", {
+        secure: process.env.NODE_ENV === "production",
+        sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
+        path: "/",
+      })
+      return next(new ErrorResponse("Your session ended after inactivity. Please sign in again.", 401, errorCodes.TOKEN_EXPIRED));
     }
 
     if (user.lockUntil && user.lockUntil > new Date()) {
@@ -98,12 +119,6 @@ const userAuthMiddleware = async (req, res, next) => {
       tokenIssuedAt: decodedToken.iat,
       tokenExpiresAt: decodedToken.exp,
     };
-
-    if (process.env.UPDATE_LAST_SEEN !== "false") {
-      User.findByIdAndUpdate(user._id, { lastLogin: new Date() }).catch((err) => {
-        console.warn(`⚠️ [Auth] Could not update last login for user ${user._id}:`, err.message);
-      });
-    }
 
     next();
   } catch (error) {

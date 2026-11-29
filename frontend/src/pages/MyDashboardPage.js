@@ -24,7 +24,6 @@ import {
   Calendar,
   ChevronRight,
   Settings,
-  Sparkles,
   Zap,
   TrendingUp,
   Activity,
@@ -33,6 +32,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { API_ORIGIN } from '../config/api';
+import LoadingSpinner from '../components/LoadingSpinner';
 
 function MyDashboardPage() {
   const navigate = useNavigate();
@@ -299,20 +299,8 @@ function MyDashboardPage() {
 
   if (loading && !userInfo) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950 flex items-center justify-center">
-        <div className="text-center p-4 sm:p-8">
-          <div className="relative mb-6 sm:mb-8">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 border-4 border-blue-200 dark:border-blue-800 rounded-full animate-spin border-t-blue-600 dark:border-t-blue-400 mx-auto"></div>
-            <Sparkles
-              className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-blue-600 dark:text-blue-400 animate-pulse"
-              size={20}
-            />
-          </div>
-          <div className="space-y-2">
-            <p className="text-xl sm:text-2xl font-bold text-gray-700 dark:text-gray-300">Loading Dashboard</p>
-            <p className="text-sm sm:text-base text-gray-500 dark:text-gray-400">Fetching your device data...</p>
-          </div>
-        </div>
+      <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-900">
+        <LoadingSpinner message="Loading Dashboard..." />
       </div>
     );
   }

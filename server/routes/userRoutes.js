@@ -1,16 +1,11 @@
 const express = require("express")
 const router = express.Router()
 
-console.log("👤 [Routes] User routes loading...")
-
 // Import user controller functions with error handling
 let userController;
 try {
   userController = require("../controllers/userController");
-  console.log("[userRoutes.js] Successfully imported userController");
-  console.log("[userRoutes.js] Available functions:", Object.keys(userController));
 } catch (error) {
-  console.error("[userRoutes.js] Error importing userController:", error.message);
   throw error;
 }
 
@@ -25,7 +20,6 @@ const missingFunctions = requiredFunctions.filter(funcName => {
   const func = userController[funcName];
   const isValid = typeof func === 'function';
   if (!isValid) {
-    console.error(`[userRoutes.js] Missing or invalid function: ${funcName} (type: ${typeof func})`);
   }
   return !isValid;
 });
@@ -38,6 +32,7 @@ if (missingFunctions.length > 0) {
 const {
   createUser,
   loginUser,
+  recordSessionActivity,
   logoutUser,
   getAllUsers,
   getUserById,
@@ -55,10 +50,7 @@ const {
 let AuthMiddleware;
 try {
   AuthMiddleware = require("../middleware/AuthMiddleware");
-  console.log("[userRoutes.js] Successfully imported AuthMiddleware");
-  console.log("[userRoutes.js] Available middleware:", Object.keys(AuthMiddleware));
 } catch (error) {
-  console.error("[userRoutes.js] Error importing AuthMiddleware:", error.message);
   throw error;
 }
 
@@ -68,7 +60,6 @@ const missingMiddleware = requiredMiddleware.filter(middlewareName => {
   const middleware = AuthMiddleware[middlewareName];
   const isValid = typeof middleware === 'function';
   if (!isValid) {
-    console.error(`[userRoutes.js] Missing or invalid middleware: ${middlewareName} (type: ${typeof middleware})`);
   }
   return !isValid;
 });
@@ -98,6 +89,7 @@ router.post("/reset-password/:token", resetPassword)
 // =========================================================================
 router.use(userAuthMiddleware)
 router.post("/logout", logoutUser)
+router.post("/session/activity", recordSessionActivity)
 
 // User profile routes
 router.get("/profile", authorizeRoles("user", "admin"), getLoggedInUser)
@@ -109,37 +101,11 @@ router.put("/change-password", authorizeRoles("user", "admin"), changePassword)
 router.get("/", authorizeRoles("admin"), getAllUsers)
 router.get("/stats", authorizeRoles("admin"), getUserStats)
 
-// Debug the problematic route
-console.log("[userRoutes.js] Setting up POST / route:");
-console.log("  createUser type:", typeof createUser);
-console.log("  createUser function:", createUser ? "exists" : "missing");
-console.log("  authorizeRoles type:", typeof authorizeRoles);
-
-// The problematic route - let's add more debugging
-try {
-  const adminAuth = authorizeRoles("admin");
-  console.log("  authorizeRoles('admin') result:", typeof adminAuth);
-  
-  if (typeof createUser !== 'function') {
-    throw new Error(`createUser is not a function, it's: ${typeof createUser}`);
-  }
-  
-  if (typeof adminAuth !== 'function') {
-    throw new Error(`authorizeRoles('admin') is not a function, it's: ${typeof adminAuth}`);
-  }
-  
-  router.post("/", adminAuth, createUser);
-  console.log("✅ POST / route created successfully");
-} catch (error) {
-  console.error("❌ Error creating POST / route:", error.message);
-  throw error;
-}
+router.post("/", authorizeRoles("admin"), createUser)
 
 // User-specific routes with ownership check
 router.get("/:id", authorizeRoles("user", "admin"), checkResourceOwnership(), getUserById)
 router.put("/:id", authorizeRoles("admin"), updateUser)
 router.delete("/:id", authorizeRoles("admin"), deleteUser)
-
-console.log("✅ [Routes] User routes loaded successfully")
 
 module.exports = router

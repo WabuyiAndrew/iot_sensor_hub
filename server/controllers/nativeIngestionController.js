@@ -34,32 +34,42 @@ const ingestReading = asyncHandler(async (req, res) => {
   }
   if (!Object.keys(measurements).length) return res.status(400).json({ success: false, message: "No numeric sensor measurements were provided" })
 
-  const existing = await SensorData.findOne({ deviceId: device._id, timestamp }).select("_id").lean()
-  if (existing) return res.status(200).json({ success: true, duplicate: true, readingId: existing._id, timestamp: timestamp.toISOString() })
-
-  const reading = await SensorData.create({
-    deviceId: device._id,
-    sensorId: device.serialNumber,
-    sensorType: device.type,
-    timestamp,
-    source: "native_device",
-    data: measurements,
-    ...measurements,
-  })
-
-  await Device.updateOne(
-    { _id: device._id },
-    { $set: { lastSeen: new Date(), status: device.status === "maintenance" ? "maintenance" : "online" } },
-  )
-  setImmediate(() => {
-    require("../services/sensorDataProcessor").processSensorData(reading.toObject(), device).catch((error) => {
-      console.error("Native reading alert processing failed:", error.message)
+  const ingestionKey = `native:${device._id}:${timestamp.toISOString()}`
+  let reading
+  let duplicate = false
+  try {
+    reading = await SensorData.create({
+      deviceId: device._id,
+      sensorId: device.serialNumber,
+      ingestionKey,
+      sensorType: device.type,
+      timestamp,
+      source: "native_device",
+      data: measurements,
+      ...measurements,
     })
-  })
+  } catch (error) {
+    if (error.code !== 11000) throw error
+    duplicate = true
+    reading = await SensorData.findOne({ ingestionKey }).select("_id timestamp").lean()
+    if (!reading) throw error
+  }
 
-  res.status(201).json({
+  if (!duplicate) {
+    await Device.updateOne(
+      { _id: device._id },
+      { $set: { lastSeen: new Date(), status: device.status === "maintenance" ? "maintenance" : "online" } },
+    )
+    setImmediate(() => {
+      require("../services/sensorDataProcessor").processSensorData(reading.toObject(), device).catch((error) => {
+        console.error("Native reading alert processing failed:", error.message)
+      })
+    })
+  }
+
+  res.status(duplicate ? 200 : 201).json({
     success: true,
-    duplicate: false,
+    duplicate,
     readingId: reading._id,
     deviceNumber: device.serialNumber,
     deviceType: device.type,

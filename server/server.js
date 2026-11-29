@@ -44,7 +44,6 @@ const { processTankVolumeReading } = require("./services/volumeProcessor")
 let schedulerFunctions = null
 try {
   schedulerFunctions = require('./tasks/ingestionScheduler')
-  console.log('✅ [Scheduler] Successfully imported scheduler functions'.green)
 } catch (scheduleError) {
   console.warn('⚠️ [Scheduler] Scheduler functions not available:', scheduleError.message.yellow)
   // Create safe fallback functions
@@ -89,6 +88,62 @@ let isConnecting = false
 let connectionAttempts = 0
 let lastConnectionAttempt = 0
 let optimizationCompleted = false
+const systemStatsCache = { expiresAt: 0, value: null, pending: null }
+
+const getSystemStatsSnapshot = async () => {
+  if (systemStatsCache.value && Date.now() < systemStatsCache.expiresAt) return systemStatsCache.value
+  if (systemStatsCache.pending) return systemStatsCache.pending
+
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
+  systemStatsCache.pending = SensorData.aggregate([
+    { $match: { timestamp: { $gte: since } } },
+    {
+      $group: {
+        _id: null,
+        totalRawReadings: { $sum: 1 },
+        errorReadings: { $sum: { $cond: [{ $gt: [{ $ifNull: ["$error_code", 0] }, 0] }, 1, 0] } },
+        devices: { $addToSet: "$deviceId" },
+        sensorTypes: { $addToSet: "$sensorType" },
+        avgTemperature: { $avg: "$temperature" },
+        avgHumidity: { $avg: "$humidity" },
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        totalRawReadings: 1,
+        uniqueDeviceCount: { $size: { $setDifference: ["$devices", [null]] } },
+        uniqueSensorTypeCount: { $size: { $setDifference: ["$sensorTypes", [null]] } },
+        errorRate: {
+          $cond: [
+            { $gt: ["$totalRawReadings", 0] },
+            { $divide: ["$errorReadings", "$totalRawReadings"] },
+            0,
+          ],
+        },
+        avgTemperature: 1,
+        avgHumidity: 1,
+      },
+    },
+  ]).option({ maxTimeMS: 15000 }).then(([stats]) => {
+    const value = {
+      totalRawReadings: stats?.totalRawReadings || 0,
+      uniqueDeviceCount: stats?.uniqueDeviceCount || 0,
+      uniqueSensorTypeCount: stats?.uniqueSensorTypeCount || 0,
+      errorRate: stats?.errorRate || 0,
+      avgTemperature: stats?.avgTemperature ?? null,
+      avgHumidity: stats?.avgHumidity ?? null,
+      timestamp: new Date().toISOString(),
+    }
+    systemStatsCache.value = value
+    systemStatsCache.expiresAt = Date.now() + 15000
+    return value
+  }).finally(() => {
+    systemStatsCache.pending = null
+  })
+
+  return systemStatsCache.pending
+}
 
 const app = express()
 app.set("trust proxy", 1)
@@ -219,9 +274,14 @@ app.use("/api/", createRateLimit(15 * 60 * 1000, 1200, "Too many API requests"))
 mongoose.set("strictQuery", false)
 mongoose.set("strictPopulate", false)
 
+const maxPoolSize = Math.max(5, Number.parseInt(process.env.MONGODB_MAX_POOL_SIZE, 10) || 20)
+const configuredMinPoolSize = Number.parseInt(process.env.MONGODB_MIN_POOL_SIZE, 10)
+const minPoolSize = Math.min(maxPoolSize, Number.isFinite(configuredMinPoolSize) ? Math.max(0, configuredMinPoolSize) : 2)
 const mongooseOptions = {
-  maxPoolSize: 5, // Reduced pool size
-  minPoolSize: 1,
+  // Tune per process. Size this against the MongoDB connection budget when
+  // deploying multiple API and worker replicas.
+  maxPoolSize,
+  minPoolSize,
   serverSelectionTimeoutMS: 10000, // Reduced timeout
   socketTimeoutMS: 30000,
   connectTimeoutMS: 10000,
@@ -230,14 +290,14 @@ const mongooseOptions = {
   retryWrites: true,
   retryReads: true,
   readPreference: "primaryPreferred",
-  maxConnecting: 2, // Reduced concurrent connections
+  maxConnecting: Math.max(2, Number.parseInt(process.env.MONGODB_MAX_CONNECTING, 10) || 4),
   heartbeatFrequencyMS: 30000, // Increased heartbeat interval
 }
 
 // Add query timeout plugin
 mongoose.plugin((schema) => {
   schema.pre(/^find/, function () {
-    this.maxTimeMS(8000)
+    if (this.getOptions().maxTimeMS == null) this.maxTimeMS(8000)
   })
   schema.pre("save", function () {
     this.maxTimeMS(8000)
@@ -642,6 +702,17 @@ app.get("/health", async (req, res) => {
   }
 })
 
+// API responses are user-specific and should always reach clients as fresh JSON.
+// Ignore validators left by browser caches to prevent empty 304 responses in API clients.
+app.use("/api", (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store")
+  if (req.method === "GET") {
+    delete req.headers["if-none-match"]
+    delete req.headers["if-modified-since"]
+  }
+  next()
+})
+
 // Keep API handlers from querying MongoDB while the initial connection is pending.
 // The HTTP server stays available for health checks during database startup.
 app.use("/api", (req, res, next) => {
@@ -901,6 +972,27 @@ const wss = new WebSocket.Server({
 })
 
 const authenticatedClients = new Map()
+const websocketIdleMonitor = setInterval(async () => {
+  if (authenticatedClients.size === 0 || !isDatabaseConnected) return
+  try {
+    const clients = [...authenticatedClients.entries()]
+    const userIds = [...new Set(clients.map(([, client]) => client.userId))]
+    const users = await User.find({ _id: { $in: userIds } }).select("+lastActivityAt").lean().maxTimeMS(5000)
+    const activityByUserId = new Map(users.map((user) => [user._id.toString(), user.lastActivityAt]))
+    const idleTimeoutMs = Math.max(1, Number.parseInt(process.env.SESSION_IDLE_TIMEOUT_MINUTES, 10) || 30) * 60 * 1000
+
+    for (const [ws, client] of clients) {
+      const lastActivityAt = activityByUserId.get(client.userId) || client.authenticatedAt
+      if (Date.now() - new Date(lastActivityAt).getTime() >= idleTimeoutMs) {
+        authenticatedClients.delete(ws)
+        ws.close(4001, "Session expired after inactivity")
+      }
+    }
+  } catch (error) {
+    logger.warn("WebSocket idle session check failed", { error: error.message })
+  }
+}, 60 * 1000)
+websocketIdleMonitor.unref()
 
 // WebSocket authentication with timeout
 const authenticateWebSocketClient = async (token) => {
@@ -961,12 +1053,24 @@ wss.on("connection", (ws, req) => {
             issuer: process.env.JWT_ISSUER || "iot-backend",
             audience: process.env.JWT_AUDIENCE || "iot-users",
           })
-          const user = await User.findById(decoded.id).select("+tokenVersion")
+          const user = await User.findById(decoded.id).select("+tokenVersion +lastActivityAt")
           if (!user || !user.isActive || decoded.tokenVersion !== (user.tokenVersion || 0)) {
             ws.send(JSON.stringify({
               type: "auth-error",
               message: "User not found",
             }))
+            return
+          }
+
+          const idleTimeoutMs = Math.max(1, Number.parseInt(process.env.SESSION_IDLE_TIMEOUT_MINUTES, 10) || 30) * 60 * 1000
+          const lastActivityAt = user.lastActivityAt || new Date((decoded.iat || 0) * 1000)
+          if (Date.now() - new Date(lastActivityAt).getTime() >= idleTimeoutMs) {
+            await User.findOneAndUpdate(
+              { _id: user._id, tokenVersion: user.tokenVersion || 0 },
+              { $inc: { tokenVersion: 1 } },
+            )
+            ws.send(JSON.stringify({ type: "auth-error", message: "Session expired after inactivity" }))
+            ws.close(4001, "Session expired after inactivity")
             return
           }
 
@@ -1010,7 +1114,9 @@ wss.on("connection", (ws, req) => {
           // Handle different data types with database availability checks
           if (!isDatabaseConnected && data.dataType !== "system_health") {
             ws.send(JSON.stringify({
-              type: "error",
+              type: "data_error",
+              dataType: data.dataType,
+              error: "Database not available",
               message: "Database not available",
               requestId: data.requestId,
             }))
@@ -1044,6 +1150,10 @@ wss.on("connection", (ws, req) => {
               }
               break
 
+            case "system_stats":
+              responseData = await getSystemStatsSnapshot()
+              break
+
             case "scheduler_status":
               const schedulerStatus = schedulerFunctions && typeof schedulerFunctions.getSchedulerStatus === 'function' 
                 ? schedulerFunctions.getSchedulerStatus() 
@@ -1059,7 +1169,9 @@ wss.on("connection", (ws, req) => {
             // Add other cases as needed...
             default:
               ws.send(JSON.stringify({
-                type: "error",
+                type: "data_error",
+                dataType: data.dataType,
+                error: `Unknown data type: ${data.dataType}`,
                 message: `Unknown data type: ${data.dataType}`,
                 requestId: data.requestId,
               }))
@@ -1076,7 +1188,9 @@ wss.on("connection", (ws, req) => {
         } catch (dataError) {
           logger.error('WebSocket data fetch error', { clientId, error: dataError.message })
           ws.send(JSON.stringify({
-            type: "error",
+            type: "data_error",
+            dataType: data.dataType,
+            error: dataError.message,
             message: `Failed to fetch ${data.dataType}: ${dataError.message}`,
             requestId: data.requestId,
           }))

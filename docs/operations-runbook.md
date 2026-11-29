@@ -22,6 +22,8 @@ This runbook covers the current Render-style deployment. Confirm actual service 
 5. Check public pages, direct-route refresh, sign in/out, one authorized API view, sensor/tank data, alert access, and live WebSocket reconnect.
 6. Check runtime logs for repeated errors. Record commit IDs and outcome in the team's change log.
 
+Before deploying a release that adds database indexes, run `cd server; npm run ensure-scalability-indexes` against the configured database using an identity allowed to create indexes. Review the expected index build impact for large collections before running it during peak traffic.
+
 ## Health checks and caveat
 
 - `GET /health` reports status, DB connection, uptime, memory, WebSocket connections, scheduler, and change streams.

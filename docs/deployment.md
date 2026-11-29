@@ -24,6 +24,8 @@ Changing a frontend environment variable requires a new build/deploy because Cre
 - Set `NODE_ENV=production`, `MONGODB_URI`, `TOKEN_KEY`, and `CLIENT_URL` to the exact frontend origin. Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` for production password recovery.
 - If deploying the TCP ingestion daemon, set a high-entropy `DEVICE_INGEST_GATEWAY_KEY` in the backend and daemon environments with the same value. The daemon must forward to the backend over HTTPS, and its TCP listener should be reachable only from a trusted device network or VPN. Structured device ingestion uses per-device keys and does not require this shared gateway key.
 - Configure any JWT issuer/audience overrides consistently across all processes. Do not place frontend URLs or secrets in source control.
+- Set `MONGODB_MAX_POOL_SIZE`, `MONGODB_MIN_POOL_SIZE`, and `MONGODB_MAX_CONNECTING` based on the database connection budget and replica count. Defaults are 20, 2, and 4 per Node process; use a lower per-process pool when running more API or worker replicas.
+- Before release, run `npm run ensure-scalability-indexes` from `server/` against the production database during an approved low-traffic window. The command creates indexes used for telemetry ranges, idempotent ingestion, and paginated device lists.
 
 Use `SECURITY_DEPLOYMENT.md` for the current recommended response headers and cookie/security setup. Check that CSP `connect-src` allows the actual API and WSS backend hostnames.
 

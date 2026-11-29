@@ -48,7 +48,7 @@ export default function Login() {
         return
       }
 
-      login(null, rememberMe, data.user)
+      login(null, rememberMe, data.user, data.sessionExpiresAt, data.sessionIdleTimeoutMinutes)
       toast.success("Signed in successfully.")
       const destination = location.state?.from?.pathname || (data.user?.role === "admin" ? "/dashboard" : "/my-dashboard")
       navigate(destination, { replace: true })

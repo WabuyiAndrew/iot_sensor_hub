@@ -34,7 +34,11 @@ Native ingestion routes require HTTPS in production. Do not put device or gatewa
 
 ## Platform-owned sensor history
 
-The frontend reads history through `GET /api/sensor/historical-range?deviceNumber=<serial>&from=YYYY-MM-DD&to=YYYY-MM-DD&groupBy=hour|day|week|month`. The range includes both calendar dates. The response contains `points` with UTC bucket `timestamp`, `sampleCount`, and a `values` map. Each metric entry contains `average`, `min`, `max`, `last`, and its own `count`; missing metrics are omitted rather than represented as zero. `summary` contains the same statistics across the range. `source` identifies native readings or the external mirror, and `coverageComplete` reports whether the external mirror scan reached the requested range. Treat incomplete external scans as partial history.
+The frontend reads history through `GET /api/sensor/historical-range?deviceNumber=<serial>&from=YYYY-MM-DD&to=YYYY-MM-DD&groupBy=hour|day|week|month`. The range includes both calendar dates. History requests read only the platform database; external synchronization is performed by the background worker. The response contains `points` with UTC bucket `timestamp`, `sampleCount`, and a `values` map. Each metric entry contains `average`, `min`, `max`, `last`, and its own `count`; missing metrics are omitted rather than represented as zero. `summary` contains the same statistics across the range. `source` identifies native readings or the external mirror. `coverageComplete` is `true` for native data and `null` for external mirrors because the upstream API does not expose enough cursor/filter information to prove full-range coverage.
+
+`GET /api/devices` and `GET /api/devices/my-devices` accept `page` and `limit` for paginated results (`limit` is capped at 100). Paginated responses include `page`, `pageSize`, `total`, and `totalPages`. Requests without those parameters retain the legacy full-list response for existing integrations.
+
+The WebSocket `get_data` request supports `system_health`, `system_stats`, `dashboard_stats`, and `scheduler_status`. Data-request failures use `type: "data_error"` and include the requested `dataType` and `requestId` so the matching client request can end cleanly.
 
 The legacy `/api/sensor/analytic-data` and `/api/sensor/historical-analytics` aliases return this same platform history contract. They no longer return the external provider's array-only analytics shape.
 

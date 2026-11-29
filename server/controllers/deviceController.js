@@ -138,6 +138,9 @@ const rotateDeviceIngestKey = asyncHandler(async (req, res, next) => {
 // @access  Private
 const getAllDevices = asyncHandler(async (req, res) => {
   const { search, sortBy = "name", sortOrder = "asc", status, type } = req.query
+  const hasPagination = req.query.page !== undefined || req.query.limit !== undefined
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1)
+  const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50))
 
   const query = req.user.role === "admin" ? {} : { assignedToUser: req.user._id }
   const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -161,20 +164,26 @@ const getAllDevices = asyncHandler(async (req, res) => {
     query.type = type
   }
 
-  const sortOptions = {}
-  sortOptions[sortBy] = sortOrder === "desc" ? -1 : 1
+  const allowedSortFields = new Set(["name", "serialNumber", "type", "status", "location", "createdAt", "lastSeen"])
+  const sortOptions = { [allowedSortFields.has(sortBy) ? sortBy : "name"]: sortOrder === "desc" ? -1 : 1, _id: 1 }
 
-  const devices = await Device.find(query).populate("assignedToUser", "name email").sort(sortOptions)
+  let deviceQuery = Device.find(query).select("-ingestKeyHash").populate("assignedToUser", "name email").sort(sortOptions)
+  if (hasPagination) deviceQuery = deviceQuery.skip((page - 1) * pageSize).limit(pageSize)
+  const [devices, total] = await Promise.all([
+    deviceQuery.lean().maxTimeMS(15000),
+    hasPagination ? Device.countDocuments(query).maxTimeMS(15000) : Promise.resolve(null),
+  ])
 
   // Normalize status values in response
   const normalizedDevices = devices.map(device => ({
-    ...device.toObject(),
+    ...device,
     status: normalizeStatus(device.status)
   }))
 
   res.status(200).json({
     success: true,
     count: normalizedDevices.length,
+    ...(hasPagination ? { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } : {}),
     data: normalizedDevices,
   })
 })
@@ -315,25 +324,34 @@ const deleteDevice = asyncHandler(async (req, res, next) => {
 // @route   GET /api/devices/my-devices
 // @access  Private
 const getMyDevices = asyncHandler(async (req, res) => {
-  // Log the user ID to confirm it's being passed correctly
-  console.log("Authenticated User ID:", req.user.id);
-  
-  // THIS IS THE CORRECT AND ONLY REQUIRED QUERY
-  const devices = await Device.find({ assignedToUser: req.user.id }).populate("assignedToUser", "name email");
-
-  // Normalize status values in response
-  const normalizedDevices = devices.map(device => ({
-    ...device.toObject(),
-    status: normalizeStatus(device.status)
-  }));
-
-  res.status(200).json({
-    success: true,
-    count: normalizedDevices.length,
-    data: normalizedDevices,
-  });
-});
-
+  const hasPagination = req.query.page !== undefined || req.query.limit !== undefined
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1)
+  const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50))
+  const filter = { assignedToUser: req.user._id }
+  if (req.query.search) {
+    const escaped = req.query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    filter.$or = [
+      { name: { $regex: escaped, $options: "i" } },
+      { serialNumber: { $regex: escaped, $options: "i" } },
+      { type: { $regex: escaped, $options: "i" } },
+    ]
+  }
+  if (req.query.type) filter.type = req.query.type
+  if (req.query.status) filter.status = normalizeStatus(req.query.status)
+  let query = Device.find(filter).select("-ingestKeyHash").populate("assignedToUser", "name email").sort({ createdAt: -1, _id: 1 })
+  if (hasPagination) query = query.skip((page - 1) * pageSize).limit(pageSize)
+  const [devices, total] = await Promise.all([
+    query.maxTimeMS(15000),
+    hasPagination ? Device.countDocuments(filter).maxTimeMS(15000) : Promise.resolve(null),
+  ])
+  const data = devices.map((device) => ({ ...device.toObject(), status: normalizeStatus(device.status) }))
+  res.status(200).json({
+    success: true,
+    count: data.length,
+    ...(hasPagination ? { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } : {}),
+    data,
+  })
+})
 // @desc    Get unassigned devices
 // @route   GET /api/devices/unassigned
 // @access  Private/Admin
@@ -438,7 +456,7 @@ const getLatestSensorDataForDevice = asyncHandler(async (req, res, next) => {
         success: true,
         data: { deviceNumber: device.serialNumber, deviceType: device.type, timestamp: null, values: {} },
         message: `No sensor data found for device ${serialNumber}`,
-        source: "external_api"
+        source: device.dataSource === "native" ? "native_database" : "external_api_mirror"
       });
     }
 

@@ -30,6 +30,7 @@ import { useRealtimeData } from "../../hooks/useRealtimeData"
 import { useSystemMonitoring } from "../../hooks/useSystemMonitoring"
 import { useRealtimeChartData } from "../../hooks/useRealTimeCharts"
 import { useGlobalAlertsIntegration } from "../../hooks/useGlobalAlertsIntegration"
+import LoadingSpinner from "../LoadingSpinner"
 import toast from "react-hot-toast"
 import { useNavigate } from "react-router-dom"
 
@@ -58,12 +59,6 @@ export default function Dashboard() {
     refresh: refreshDashboard,
   } = useRealtimeData("dashboard_stats", {
     cacheKey: "dashboard_data_cache",
-    enablePersistence: true,
-  })
-
-  // Realtime devices data
-  const { data: devicesData, refresh: refreshDevices } = useRealtimeData("recent_devices", {
-    cacheKey: "devices_cache",
     enablePersistence: true,
   })
 
@@ -288,10 +283,9 @@ export default function Dashboard() {
   const handleManualRefresh = useCallback(() => {
     refreshDashboard()
     refreshAlerts()
-    refreshDevices()
     refreshSystem()
     toast.success("Dashboard refreshed")
-  }, [refreshDashboard, refreshAlerts, refreshDevices, refreshSystem])
+  }, [refreshDashboard, refreshAlerts, refreshSystem])
 
   const getStatusIcon = () => {
     if (systemLoading) return <Activity className="w-5 h-5 animate-spin text-blue-500" />
@@ -332,14 +326,7 @@ export default function Dashboard() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-900">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-lg font-medium text-gray-700 dark:text-gray-300">Loading Dashboard...</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">Connecting to real-time data</p>
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-4">
-            This is taking longer than usual. Check your connection.
-          </p>
-        </div>
+        <LoadingSpinner message="Loading Dashboard..." />
       </div>
     )
   }

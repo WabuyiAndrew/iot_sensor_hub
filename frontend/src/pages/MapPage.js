@@ -4,10 +4,12 @@ import { useCookies } from "react-cookie"
 import axios from "axios"
 import { MapContainer, TileLayer, Marker, Popup, Tooltip } from "react-leaflet"
 import "leaflet/dist/leaflet.css"
+import "./MapPage.css"
 import L from "leaflet"
 import { toast } from "react-hot-toast"
 import { Link } from "react-router-dom"
 import { API_ORIGIN } from "../config/api"
+import LoadingSpinner from "../components/LoadingSpinner"
 import {
   MapPin,
   Navigation,
@@ -424,17 +426,14 @@ const MapPage = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-blue-200 dark:border-blue-800 rounded-full animate-spin border-t-blue-600 dark:border-t-blue-400 mx-auto mb-4"></div>
-          <p className="text-lg font-medium text-gray-700 dark:text-gray-300">Loading device locations...</p>
-        </div>
+        <LoadingSpinner message="Loading device locations..." />
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
+      <div className="ops-map-page flex items-center justify-center min-h-[400px]">
         <div className="text-center p-8 bg-red-50 dark:bg-red-900/20 rounded-2xl border border-red-200 dark:border-red-800">
           <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
           <p className="text-lg font-medium text-red-700 dark:text-red-400 mb-2">Error Loading Map</p>
@@ -455,18 +454,18 @@ const MapPage = () => {
     <div className="ops-map-page min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 dark:from-gray-900 dark:via-slate-900 dark:to-indigo-950">
       <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {/* Enhanced Header */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 dark:from-gray-800 dark:via-slate-800 dark:to-gray-900 text-white p-6 sm:p-8 shadow-2xl">
-          <div className="absolute inset-0 bg-black/10"></div>
+        <div className="map-overview-card relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 dark:from-gray-800 dark:via-slate-800 dark:to-gray-900 text-white p-6 sm:p-8 shadow-2xl">
+          <div className="map-overview-overlay absolute inset-0" aria-hidden="true" />
           <div className="relative z-10">
             <div className="flex flex-col lg:flex-row lg:items-center gap-6">
               <div className="flex-1">
                 <div className="flex items-center gap-4 mb-4">
-                  <div className="p-3 bg-white/20 backdrop-blur-sm rounded-2xl shadow-lg">
-                    <MapPin className="w-8 h-8 text-white" />
+                  <div className="map-overview-icon p-3 bg-white/20 backdrop-blur-sm rounded-2xl shadow-lg">
+                    <MapPin className="w-8 h-8" />
                   </div>
                   <div>
-                    <h1 className="text-3xl sm:text-4xl font-bold mb-2">Device Locations</h1>
-                    <p className="text-blue-100 dark:text-gray-300 text-lg">
+                    <h1 className="map-overview-title text-3xl sm:text-4xl font-bold mb-2">Device Locations</h1>
+                    <p className="map-overview-description text-blue-100 dark:text-gray-300 text-lg">
                       Interactive OpenStreetMap showing all device locations
                     </p>
                   </div>
@@ -475,43 +474,43 @@ const MapPage = () => {
 
               {/* Enhanced Stats Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-                <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
+                <div className="map-stat-card bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
                   <div className="flex flex-col items-center justify-center text-center h-full">
-                    <Wifi className="w-6 h-6 text-green-300 mb-2" />
-                    <p className="text-sm font-medium text-green-200 mb-1">Online</p>
-                    <p className="text-2xl font-bold text-white">{stats.online}</p>
+                    <Wifi className="map-stat-icon online w-6 h-6 mb-2" />
+                    <p className="map-stat-label text-sm font-medium mb-1">Online</p>
+                    <p className="map-stat-value text-2xl font-bold">{stats.online}</p>
                   </div>
                 </div>
 
-                <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
+                <div className="map-stat-card bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
                   <div className="flex flex-col items-center justify-center text-center h-full">
-                    <WifiOff className="w-6 h-6 text-gray-300 mb-2" />
-                    <p className="text-sm font-medium text-gray-200 mb-1">Offline</p>
-                    <p className="text-2xl font-bold text-white">{stats.offline}</p>
+                    <WifiOff className="map-stat-icon offline w-6 h-6 mb-2" />
+                    <p className="map-stat-label text-sm font-medium mb-1">Offline</p>
+                    <p className="map-stat-value text-2xl font-bold">{stats.offline}</p>
                   </div>
                 </div>
 
-                <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
+                <div className="map-stat-card bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
                   <div className="flex flex-col items-center justify-center text-center h-full">
-                    <AlertCircle className="w-6 h-6 text-red-300 mb-2" />
-                    <p className="text-sm font-medium text-red-200 mb-1">Critical</p>
-                    <p className="text-2xl font-bold text-white">{stats.critical}</p>
+                    <AlertCircle className="map-stat-icon critical w-6 h-6 mb-2" />
+                    <p className="map-stat-label text-sm font-medium mb-1">Critical</p>
+                    <p className="map-stat-value text-2xl font-bold">{stats.critical}</p>
                   </div>
                 </div>
 
-                <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
+                <div className="map-stat-card bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
                   <div className="flex flex-col items-center justify-center text-center h-full">
-                    <AlertTriangle className="w-6 h-6 text-yellow-300 mb-2" />
-                    <p className="text-sm font-medium text-yellow-200 mb-1">Warning</p>
-                    <p className="text-2xl font-bold text-white">{stats.warning}</p>
+                    <AlertTriangle className="map-stat-icon warning w-6 h-6 mb-2" />
+                    <p className="map-stat-label text-sm font-medium mb-1">Warning</p>
+                    <p className="map-stat-value text-2xl font-bold">{stats.warning}</p>
                   </div>
                 </div>
 
-                <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
+                <div className="map-stat-card bg-white/10 backdrop-blur-sm rounded-2xl p-4 border border-white/20">
                   <div className="flex flex-col items-center justify-center text-center h-full">
-                    <MapPin className="w-6 h-6 text-blue-300 mb-2" />
-                    <p className="text-sm font-medium text-blue-200 mb-1">Total</p>
-                    <p className="text-2xl font-bold text-white">{stats.total}</p>
+                    <MapPin className="map-stat-icon total w-6 h-6 mb-2" />
+                    <p className="map-stat-label text-sm font-medium mb-1">Total</p>
+                    <p className="map-stat-value text-2xl font-bold">{stats.total}</p>
                   </div>
                 </div>
               </div>

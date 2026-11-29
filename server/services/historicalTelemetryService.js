@@ -1,7 +1,6 @@
 const SensorData = require("../models/SensorData")
 const sensorDataService = require("./sensorDataService")
 
-const READ_LIMIT = 20000
 const VALID_GROUPS = new Set(["hour", "day", "week", "month"])
 
 const floorToBucket = (input, groupBy) => {
@@ -46,33 +45,23 @@ const getHistoricalTelemetry = async (device, { from, to, groupBy = "day" }) => 
   const range = parseRange(from, to)
   if (!range) throw new Error("Invalid date range")
 
-  let coverageComplete = device.dataSource === "native" ? true : null
-  let pagesScanned = 0
-  if (device.dataSource !== "native") {
-    try {
-      const backfill = await sensorDataService.backfillExternalRange(device, from, to)
-      coverageComplete = backfill.coverageComplete
-      pagesScanned = backfill.pagesScanned
-    } catch (error) {
-      // Keep already mirrored readings available during upstream outages.
-      coverageComplete = false
-    }
-  }
-
-  const readings = await SensorData.find({
+  // History reads always use the platform database. External backfill belongs
+  // to the scheduled ingestion worker, never to a user request.
+  const readings = SensorData.find({
     deviceId: device._id,
     timestamp: { $gte: range.start, $lt: range.endExclusive },
   })
-    .sort({ timestamp: -1 })
-    .limit(READ_LIMIT)
+    .select("timestamp data temperature humidity atmospheric_pressure wind_speed wind_direction rainfall total_solar_radiation pm2_5 pm10 co2 noise level ultrasonic_liquid_level pressure_level liquid_level_raw battery_level signal_strength signal_rssi_dbm signal_rssi_raw error_code")
+    .sort({ timestamp: 1 })
     .lean()
-  // Prefer the most recent 20,000 records when a requested range exceeds the
-  // processing cap, then restore chronological order for per-bucket last values.
-  readings.reverse()
+    .maxTimeMS(30000)
+    .cursor({ batchSize: 1000 })
 
   const buckets = new Map()
   const totals = new Map()
-  for (const reading of readings) {
+  let readingsProcessed = 0
+  for await (const reading of readings) {
+    readingsProcessed += 1
     const timestamp = new Date(reading.timestamp)
     const bucketStart = floorToBucket(timestamp, normalizedGroup)
     const key = bucketStart.toISOString()
@@ -137,9 +126,10 @@ const getHistoricalTelemetry = async (device, { from, to, groupBy = "day" }) => 
     points,
     summary,
     source: device.dataSource === "native" ? "native_database" : "external_api_mirror",
-    coverageComplete,
-    pagesScanned,
-    truncated: readings.length === READ_LIMIT || bucketLimitReached,
+    coverageComplete: device.dataSource === "native" ? true : null,
+    pagesScanned: 0,
+    readingsProcessed,
+    truncated: bucketLimitReached,
   }
 }
 

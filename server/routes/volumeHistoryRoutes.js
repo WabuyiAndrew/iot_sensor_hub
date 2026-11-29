@@ -14,8 +14,6 @@ const {
     deleteVolumeHistoryRecord,
 } = require("../controllers/volumeHistoryController");
 
-console.log("[volumeHistoryRoutes.js] Loading volume history routes...");
-
 // Apply authentication middleware to all routes in this file
 router.use(userAuthMiddleware);
 
@@ -63,7 +61,5 @@ router.delete(
     authorizeRoles("admin"), // Only admin can delete
     asyncHandler(deleteVolumeHistoryRecord)
 );
-
-console.log("✅ [volumeHistoryRoutes.js] Volume history routes loaded successfully.");
 
 module.exports = router;

@@ -10,15 +10,20 @@ if (mongoose.models.SensorData) {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Device",
         required: [true, "Device ID is required"],
-        index: true,
       },
 
       sensorId: {
         type: String,
-        index: true,
         uppercase: true,
         trim: true,
       },
+
+      // Stable key supplied by the native gateway or upstream source. This
+      // makes ingestion retries safe across concurrent API/worker instances.
+      ingestionKey: {
+        type: String,
+        select: false,
+      },
 
       sessionId: {
         type: String,
@@ -127,65 +132,12 @@ if (mongoose.models.SensorData) {
     },
   )
 
-  // --- SUGGESTION IMPLEMENTED: COMPOUND INDEX FOR QUERIES ---
-  // A compound index on deviceId and timestamp will significantly improve the performance
-  // of queries that filter by both fields, such as in getSensorDataByDeviceIdAndParameter.
-  sensorDataSchema.index({ deviceId: 1, timestamp: -1 })
-  // --- END OF SUGGESTION ---
+  sensorDataSchema.index({ deviceId: 1, timestamp: -1 })
+  sensorDataSchema.index({ sensorId: 1, timestamp: -1 })
+  sensorDataSchema.index({ timestamp: 1 }, { name: "sensorData_timestamp_retention" })
+  sensorDataSchema.index({ processedForAnalytics: 1, createdAt: 1, _id: 1 }, { name: "analytics_processing_queue" })
+  sensorDataSchema.index({ ingestionKey: 1 }, { unique: true, sparse: true, name: "ingestionKey_unique_sparse" })
 
-  // Post-Save Middleware to trigger volume processing
-  sensorDataSchema.post("save", async (doc) => {
-    try {
-      const Device = mongoose.model("Device")
-      let Tank
-      try {
-        Tank = mongoose.model("Tank")
-      } catch {
-        return
-      }
-
-      const device = await Device.findById(doc.deviceId)
-      if (!device) {
-        console.warn("[SensorData] Device reference missing during post-save processing", {
-          sensorDataId: String(doc._id),
-        })
-        return
-      }
-
-      const tank = await Tank.findOne({ device: device._id })
-      if (!tank) return
-
-      const volumeService = require("../services/volumeCalculationService")
-      const volumeResult = volumeService.calculateVolumeFromReading(doc, tank)
-
-      if (volumeResult.success) {
-        await Tank.findByIdAndUpdate(tank._id, {
-          $set: {
-            currentVolume: volumeResult.volume,
-            currentLevel: volumeResult.level,
-            lastReadingAt: doc.timestamp || doc.createdAt,
-          },
-          $inc: { readingCount: 1 },
-        })
-      }
-
-      await mongoose.model("SensorData").findByIdAndUpdate(doc._id, {
-        $set: {
-          processed: true,
-          "processingInfo.calculationMethod": volumeResult.calculationMethod || tank.shape,
-          "processingInfo.sensorType": device.type,
-          "processingInfo.processedAt": new Date(),
-          "processingInfo.validationPassed": volumeResult.success,
-          "processingInfo.error": volumeResult.message,
-        },
-      })
-    } catch (error) {
-      console.error("[SensorData] Post-save processing failed", {
-        sensorDataId: String(doc._id),
-        error: error.message,
-      })
-    }
-  })
   // Post-Save Error Middleware
   sensorDataSchema.post("save", (error, doc, next) => {
     if (error.name === "ValidationError") {

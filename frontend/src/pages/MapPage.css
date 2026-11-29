@@ -1,0 +1,58 @@
+.ops-map-page {
+  font-family: var(--industrial-font-sans);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ops-map-page .text-xs { font-size: 10px !important; }
+.ops-map-page .text-sm { font-size: 11px !important; }
+.ops-map-page .text-lg { font-size: 13px !important; line-height: 1.45; }
+.ops-map-page .text-xl { font-size: 16px !important; }
+.ops-map-page .text-2xl { font-size: 25px !important; }
+.ops-map-page h1 { font-size: 25px !important; line-height: 1.2; letter-spacing: -.65px; }
+.ops-map-page h2,
+.ops-map-page h3,
+.ops-map-page h4 { font-size: 13px; line-height: 1.35; }
+.ops-content .ops-map-page .map-overview-card {
+  border: 1px solid var(--ops-line);
+  background: var(--ops-surface) !important;
+  color: var(--ops-text);
+  box-shadow: 0 2px 8px #1820190c;
+}
+.ops-content .ops-map-page .map-overview-overlay {
+  background: var(--ops-surface) !important;
+}
+.ops-content .ops-map-page .map-overview-card > .relative.z-10 {
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.ops-content .ops-map-page .map-overview-title { color: var(--ops-text) !important; }
+.ops-content .ops-map-page .map-overview-description { color: var(--ops-muted) !important; }
+.ops-content .ops-map-page .map-overview-icon {
+  color: var(--industrial-orange);
+  background: #dc451f12 !important;
+  box-shadow: none !important;
+}
+.ops-content .ops-map-page .map-stat-card {
+  border-color: var(--ops-line) !important;
+  background: var(--ops-bg) !important;
+  box-shadow: none;
+}
+.ops-map-page .map-stat-label { color: var(--ops-muted) !important; }
+.ops-map-page .map-stat-value { color: var(--ops-text) !important; }
+.ops-map-page .map-stat-icon.online { color: #16866a; }
+.ops-map-page .map-stat-icon.offline { color: var(--ops-muted); }
+.ops-map-page .map-stat-icon.critical { color: #bd3d1d; }
+.ops-map-page .map-stat-icon.warning { color: #a87516; }
+.ops-map-page .map-stat-icon.total { color: var(--industrial-orange); }
+.ops-map-page .map-stat-card p { margin-top: 0; }
+.ops-map-page .map-stat-card p:last-child { margin-top: 2px; }
+.ops-map-page input,
+.ops-map-page select,
+.ops-map-page button { font-family: inherit; font-size: 11px; }
+
+@media (max-width: 560px) {
+  .ops-map-page h1 { font-size: 22px !important; }
+  .ops-map-page .text-2xl { font-size: 22px !important; }
+}

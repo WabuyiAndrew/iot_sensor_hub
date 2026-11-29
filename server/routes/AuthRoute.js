@@ -1,8 +1,6 @@
 const express = require("express")
 const router = express.Router()
 
-console.log("🔐 [Routes] Auth routes loading...")
-
 // Import authentication functions
 const { userVerification, userAuthMiddleware, authorizeRoles } = require("../middleware/AuthMiddleware")
 const { loginUser } = require("../controllers/userController")
@@ -204,7 +202,5 @@ function getUserPermissions(role) {
 
   return permissions[role] || []
 }
-
-console.log("✅ [Routes] Auth routes loaded successfully")
 
 module.exports = router

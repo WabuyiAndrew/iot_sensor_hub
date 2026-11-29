@@ -16,8 +16,6 @@ const {
   getLatestTankVolumeEndpoint,
 } = require("../controllers/tankTypeController");
 
-console.log("[tankTypeRoutes.js] Loading tank type routes...");
-
 // Apply userAuthMiddleware to all routes in this file
 router.use(userAuthMiddleware);
 
@@ -39,7 +37,5 @@ router.route("/:id")
   .get(authorizeRoles("user", "admin", "technician"), asyncHandler(getTankTypeById))
   .put(authorizeRoles("admin"), asyncHandler(updateTankType))
   .delete(authorizeRoles("admin"), asyncHandler(deleteTankType));
-
-console.log("✅ [tankTypeRoutes.js] Tank type routes loaded successfully.");
 
 module.exports = router;

@@ -15,6 +15,7 @@ export const AuthProvider = ({ children }) => {
   const [cookies, setCookie, removeCookie] = useCookies(["token"])
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [user, setUser] = useState(null)
+  const [sessionIdleTimeoutMinutes, setSessionIdleTimeoutMinutes] = useState(30)
   const [loadingAuth, setLoadingAuth] = useState(true)
 
   const isManuallyLoggingOut = useRef(false)
@@ -98,6 +99,7 @@ export const AuthProvider = ({ children }) => {
         const userData = response.data.data || response.data.user || response.data
 
         setUser(userData)
+        setSessionIdleTimeoutMinutes(Number(response.data.sessionIdleTimeoutMinutes) || 30)
         setIsAuthenticated(true)
         isManuallyLoggingOut.current = false // Reset on successful authentication
         return userData
@@ -157,11 +159,14 @@ export const AuthProvider = ({ children }) => {
     }
   }, [])
 
-  const login = (_token, rememberMe = false, userData = null) => {
+  const login = (_token, rememberMe = false, userData = null, sessionExpiresAt = null, idleTimeoutMinutes = 30) => {
     // Nonsecret marker for legacy UI checks; the JWT remains HttpOnly.
+    const configuredRemainingMs = new Date(sessionExpiresAt || "").getTime() - Date.now()
     const cookieOptions = {
       path: "/",
-      maxAge: rememberMe ? 3600 * 24 * 30 : 3600 * 24, // 30 days if remember me, otherwise 1 day
+      maxAge: Number.isFinite(configuredRemainingMs) && configuredRemainingMs > 0
+        ? Math.floor(configuredRemainingMs / 1000)
+        : rememberMe ? 12 * 60 * 60 : 4 * 60 * 60,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
     }
@@ -169,12 +174,16 @@ export const AuthProvider = ({ children }) => {
     setCookie("token", "cookie-session", cookieOptions)
     setIsAuthenticated(true)
     setUser(userData)
+    setSessionIdleTimeoutMinutes(Number(idleTimeoutMinutes) || 30)
+    if (userData?._id || userData?.id) {
+      localStorage.setItem(`lastUserActivity:${userData._id || userData.id}`, Date.now().toString())
+    }
     setLoadingAuth(false)
     isManuallyLoggingOut.current = false
     localStorage.removeItem("lastAuthToast")
   }
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     isManuallyLoggingOut.current = true
     // Start server-side invalidation while the credential is still available,
     // but let the client sign out immediately. Logout failures are intentionally silent.
@@ -183,6 +192,7 @@ export const AuthProvider = ({ children }) => {
     setIsAuthenticated(false)
     setUser(null)
     localStorage.removeItem("lastAuthToast")
+    if (user?._id || user?.id) localStorage.removeItem(`lastUserActivity:${user._id || user.id}`)
 
     // Clear any pending profile fetch
     if (profileFetchTimeoutRef.current) {
@@ -190,7 +200,51 @@ export const AuthProvider = ({ children }) => {
     }
 
     navigate("/")
-  }
+  }, [axiosInstance, removeCookie, navigate, user])
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) return undefined
+
+    const userId = user._id || user.id
+    if (!userId) return undefined
+
+    const activityKey = `lastUserActivity:${userId}`
+    const idleTimeoutMs = sessionIdleTimeoutMinutes * 60 * 1000
+    const activityPingIntervalMs = 5 * 60 * 1000
+    let lastPingAt = 0
+    let lastActivityWriteAt = 0
+    let idleLogoutStarted = false
+
+    const recordActivity = () => {
+      const now = Date.now()
+      if (now - lastActivityWriteAt >= 1000) {
+        localStorage.setItem(activityKey, now.toString())
+        lastActivityWriteAt = now
+      }
+      if (now - lastPingAt >= activityPingIntervalMs) {
+        lastPingAt = now
+        axiosInstance.post("/api/users/session/activity").catch(() => {})
+      }
+    }
+
+    const checkIdle = () => {
+      const lastActivityAt = Number.parseInt(localStorage.getItem(activityKey) || "0", 10)
+      if (!idleLogoutStarted && lastActivityAt && Date.now() - lastActivityAt >= idleTimeoutMs) {
+        idleLogoutStarted = true
+        logout()
+      }
+    }
+
+    const activityEvents = ["pointerdown", "keydown", "touchstart", "wheel", "scroll"]
+    activityEvents.forEach((eventName) => window.addEventListener(eventName, recordActivity, { passive: true }))
+    const idleCheckInterval = window.setInterval(checkIdle, 10 * 1000)
+    recordActivity()
+
+    return () => {
+      activityEvents.forEach((eventName) => window.removeEventListener(eventName, recordActivity))
+      window.clearInterval(idleCheckInterval)
+    }
+  }, [axiosInstance, isAuthenticated, logout, sessionIdleTimeoutMinutes, user])
 
   if (loadingAuth) {
     return (

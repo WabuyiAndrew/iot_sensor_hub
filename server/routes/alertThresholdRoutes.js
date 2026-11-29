@@ -7,10 +7,7 @@ const { userAuthMiddleware, authorizeRoles } = require("../middleware/AuthMiddle
 let alertThresholdController
 try {
   alertThresholdController = require("../controllers/alertThresholdController")
-  console.log("[alertThresholdRoutes.js] Successfully imported alertThresholdController")
-  console.log("[alertThresholdRoutes.js] Available functions:", Object.keys(alertThresholdController))
 } catch (error) {
-  console.error("[alertThresholdRoutes.js] Error importing alertThresholdController:", error.message)
   throw error
 }
 
@@ -23,8 +20,6 @@ const {
   initializeDefaultThresholds,
   getThresholdStats,
 } = alertThresholdController
-
-console.log("[alertThresholdRoutes.js] Loading alert threshold routes...")
 
 // ✅ PROTECTED ROUTES - All routes below this will use userAuthMiddleware
 router.use(userAuthMiddleware)
@@ -44,7 +39,5 @@ router
   .get(authorizeRoles("user", "admin", "technician"), getThresholdById) // Get single threshold (all roles can view)
   .put(authorizeRoles("admin"), updateThreshold) // Update threshold (admin only)
   .delete(authorizeRoles("admin"), deleteThreshold) // Delete threshold (admin only)
-
-console.log("✅ [alertThresholdRoutes.js] Alert threshold routes loaded successfully.")
 
 module.exports = router

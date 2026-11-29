@@ -4,8 +4,6 @@ const router = express.Router()
 // Import authentication middleware
 const AuthMiddleware = require("../middleware/AuthMiddleware")
 
-console.log("[deviceRoutes.js] Imported AuthMiddleware object:", AuthMiddleware)
-
 const { userAuthMiddleware, authorizeRoles, userVerification, checkResourceOwnership } = AuthMiddleware
 
 const {
@@ -30,11 +28,6 @@ const {
   getDeviceStatusBySerial,
   getAllDevicesStatus,
 } = require("../controllers/deviceController")
-
-console.log("[deviceRoutes.js] Loading device routes...")
-console.log("[deviceRoutes.js] Debugging userAuthMiddleware:")
-console.log("  Type of userAuthMiddleware:", typeof userAuthMiddleware)
-console.log("  Value of userAuthMiddleware:", userAuthMiddleware)
 
 // ✅ PROTECTED ROUTES - All routes below this will use userAuthMiddleware
 router.use(userAuthMiddleware)
@@ -83,7 +76,5 @@ router
   .get(getDeviceById) // Now uses external API
   .put(authorizeRoles("admin"), updateDevice) // Still requires local database
   .delete(authorizeRoles("admin"), deleteDevice) // Still requires local database
-
-console.log("✅ [deviceRoutes.js] Device routes loaded successfully")
 
 module.exports = router

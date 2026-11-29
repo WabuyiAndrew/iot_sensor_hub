@@ -1,4 +1,3 @@
-console.log("📝 [UserController] Loading user controller functions...")
 const User = require("../models/user") // Ensure this path is correct
 const Device = require("../models/Device") // Added for device assignment logic, ensure this path is correct
 const bcrypt = require("bcryptjs")
@@ -10,6 +9,12 @@ const asyncHandler = require("../middleware/asyncHandler");
 const { sendPlatformEmail, escapeHtml } = require("../services/emailService")
 const passwordResetRequestMessage = "We received your request. If an account matches that address, reset instructions may arrive by email. Check your inbox and spam folder; contact your administrator if nothing arrives in a few minutes."
 const normalizeEmail = (value) => typeof value === "string" ? value.trim().toLowerCase() : ""
+const parseSessionDurationMs = (value, fallbackMs) => {
+  const match = typeof value === "string" && value.trim().match(/^(\d+)\s*(s|m|h|d)$/i)
+  if (!match) return fallbackMs
+  const units = { s: 1000, m: 60 * 1000, h: 60 * 60 * 1000, d: 24 * 60 * 60 * 1000 }
+  return Number(match[1]) * units[match[2].toLowerCase()]
+}
 
 const findUserByEmail = async (value, select = "") => {
   const normalizedEmail = normalizeEmail(value)
@@ -240,15 +245,24 @@ const loginUser = asyncHandler(async (req, res, next) => {
       return next(new ErrorResponse("Invalid credentials", 401));
     }
 
-    await User.findByIdAndUpdate(user._id, { $set: { lastLogin: new Date() }, $unset: { lockUntil: 1, loginAttempts: 1 } });
+    const signedInAt = new Date()
+    await User.findByIdAndUpdate(user._id, {
+      $set: { lastLogin: signedInAt, lastActivityAt: signedInAt },
+      $unset: { lockUntil: 1, loginAttempts: 1 },
+    });
 
-    const tokenExpiration = rememberMe ? "30d" : "24h";
+    const defaultSessionDurationMs = 4 * 60 * 60 * 1000
+    const sessionDurationMs = rememberMe
+      ? 12 * 60 * 60 * 1000
+      : Math.min(parseSessionDurationMs(process.env.JWT_EXPIRES_IN, defaultSessionDurationMs), defaultSessionDurationMs)
+    const tokenExpiration = `${Math.floor(sessionDurationMs / 1000)}s`
+    const sessionExpiresAt = new Date(Date.now() + sessionDurationMs)
     const token = createSecretToken(user._id, { tokenVersion: user.tokenVersion || 0 }, tokenExpiration);
 
     // Cookie settings
     const cookieOptions = {
       httpOnly: true,
-      expires: new Date(Date.now() + (rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000)),
+      expires: sessionExpiresAt,
       secure: process.env.NODE_ENV === "production",
       sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
       path: "/",
@@ -278,6 +292,8 @@ const loginUser = asyncHandler(async (req, res, next) => {
         preferences: user.preferences,
       },
       rememberMe: rememberMe || false,
+      sessionExpiresAt: sessionExpiresAt.toISOString(),
+      sessionIdleTimeoutMinutes: Math.max(1, Number.parseInt(process.env.SESSION_IDLE_TIMEOUT_MINUTES, 10) || 30),
       timestamp: new Date().toISOString(),
     });
 
@@ -286,6 +302,23 @@ const loginUser = asyncHandler(async (req, res, next) => {
     next(error);
   }
 });
+
+const recordSessionActivity = asyncHandler(async (req, res) => {
+  const now = new Date()
+  const writeIntervalStart = new Date(now.getTime() - 60 * 1000)
+  await User.updateOne(
+    {
+      _id: req.user._id,
+      $or: [
+        { lastActivityAt: { $exists: false } },
+        { lastActivityAt: null },
+        { lastActivityAt: { $lte: writeIntervalStart } },
+      ],
+    },
+    { $set: { lastActivityAt: now } },
+  )
+  res.status(204).end()
+})
 
 
 /**
@@ -777,6 +810,7 @@ const getLoggedInUser = asyncHandler(async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: user,
+      sessionIdleTimeoutMinutes: Math.max(1, Number.parseInt(process.env.SESSION_IDLE_TIMEOUT_MINUTES, 10) || 30),
       timestamp: new Date().toISOString(),
     })
   } catch (error) {
@@ -969,6 +1003,7 @@ const getUserStats = asyncHandler(async (req, res, next) => {
 module.exports = {
   createUser,
   loginUser,
+  recordSessionActivity,
   logoutUser,
   forgotPassword,
   resetPassword,

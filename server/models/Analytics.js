@@ -1,6 +1,10 @@
 const mongoose = require('mongoose');
 
 const AnalyticsSchema = new mongoose.Schema({
+  sensorDataId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'SensorData',
+  },
   deviceId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Device',
@@ -30,5 +34,7 @@ const AnalyticsSchema = new mongoose.Schema({
 
 // Create a compound index for fast queries by device and timestamp
 AnalyticsSchema.index({ deviceId: 1, timestamp: -1 });
+AnalyticsSchema.index({ timestamp: 1 }, { name: 'analytics_timestamp_retention' });
+AnalyticsSchema.index({ sensorDataId: 1 }, { unique: true, sparse: true, name: 'sensorDataId_unique_sparse' });
 
 module.exports = mongoose.model('Analytics', AnalyticsSchema);

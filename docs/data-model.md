@@ -9,11 +9,11 @@ This is a conceptual guide to the Mongoose models in `server/models/`, not a com
 | `User` / `users` | Login identity, role, account state, profile, preferences | Unique username and email; role (`user`, `technician`, `admin`); `tokenVersion` for revocation; lockout fields are hidden by default. |
 | `Device` | Device registry and assignment | Unique uppercase serial number; type, status, assigned user, tank reference, location, coordinates, parameters, battery, last seen, and `dataSource` (`native` or `external_api`). Native device credentials are stored only as `ingestKeyHash`. |
 | `TankType` | Physical/operational tank configuration | Unique name; shape, orientation, dimensions, capacity, material and alert-related configuration; drives calculated volume. |
-| `SensorData` | Canonical platform sensor readings | Device reference, timestamp, sensor type, `source` (`native_device` or `external_api`), optional raw payload, and normalized metrics such as temperature, humidity, level, battery, and signal. |
+| `SensorData` | Canonical platform sensor readings | Device reference, timestamp, sensor type, `source` (`native_device` or `external_api`), optional raw payload, normalized metrics such as temperature, humidity, level, battery, and signal, plus a unique sparse `ingestionKey` for retry-safe writes. |
 | `TankVolumeHistory` / `tank_volume_history` | Calculated or manually adjusted tank readings | Tank/device references; raw reading, actual level, liters, cubic meters, fill percentage, quality, processing metadata, and a configuration snapshot. |
 | `Alert` / `alerts` | Alert event and resolution state | Device and optional user references; type, severity, active/acknowledged/resolved status, timestamps, notes, and alert data. |
 | `AlertThreshold` | Per-parameter warning/critical levels | Unique parameter; warning/critical values, activation, and creator/updater references. Model validation requires at least one threshold and warning below critical when both exist. |
-| `Analytics` | Processed analytics snapshots | Device reference, device type, metrics, raw data, timestamp, and data quality. |
+| `Analytics` | Processed analytics snapshots | Device reference, device type, metrics, timestamp, data quality, and optional source `SensorData` reference for retry-safe processing. |
 | `Blog` | Public/editorial content | Title/slug, author, category, excerpt/content, publication/featured flags, tags, view count, metadata. |
 
 ## Data lineage and caveats
